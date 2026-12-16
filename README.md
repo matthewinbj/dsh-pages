@@ -1,0 +1,2 @@
+# dsh-pages
+static pages
