@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="热词本">
+<meta name="description" content="CATTI 三级口译词汇本，离线可用，支持搜索与自测。">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>热词本 · CATTI</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#f4f6f8;--card:#fff;--ink:#14202e;--muted:#6b7a8a;--line:#e3e9ef;
+  --accent:#0f766e;--accent-soft:#e6f4f1;
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0e151d;--card:#16202b;--ink:#e6edf3;--muted:#93a3b5;--line:#243140;--accent:#2dd4bf;--accent-soft:#12332f}
+}
+html{font-size:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;backdrop-filter:blur(12px)}
+@supports (background: color-mix(in srgb, white 50%, transparent)){header{background:color-mix(in srgb,var(--bg) 88%,transparent)}}
+.head{max-width:760px;margin:0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:22px;letter-spacing:.02em}
+.sub{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.stat{margin-top:5px;font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.wrap{max-width:760px;margin:0 auto;padding:12px 16px calc(40px + env(safe-area-inset-bottom))}
+.search{position:relative}
+.search::before{content:"🔍";position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:14px;opacity:.65;pointer-events:none}
+.search input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:0 14px 0 40px;font-size:16px;outline:none;font-family:inherit;appearance:none;-webkit-appearance:none}
+.search input::placeholder{color:var(--muted);opacity:.8}
+.search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:7px 12px;font-size:13px;font-family:inherit;cursor:pointer;touch-action:manipulation}
+.chip .n{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums}
+.chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.active .n{opacity:.9}
+.bar{display:flex;gap:8px;margin:10px 0 4px}
+.toggle{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px;font-size:13px;font-family:inherit;cursor:pointer;touch-action:manipulation}
+.toggle.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.group{margin-top:18px}
+.group h2{margin:0 0 8px 2px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.card .top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.id{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.cat{font-size:11px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 8px}
+.mastery{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+.mastery.known{color:#15803d;border-color:#86efac;background:#f0fdf4}
+.mastery.fuzzy{color:#b45309;border-color:#fcd34d;background:#fffbeb}
+@media (prefers-color-scheme:dark){
+  .mastery.known{color:#86efac;border-color:#166534;background:#0f2e1c}
+  .mastery.fuzzy{color:#fcd34d;border-color:#92400e;background:#2e220c}
+}
+.card .term{font-size:17px;font-weight:600;letter-spacing:.01em;word-break:break-word}
+.card .trans{font-size:15px;color:var(--accent);margin-top:2px;word-break:break-word}
+.card .note{font-size:13px;color:var(--muted);margin-top:6px;word-break:break-word}
+.card .src{font-size:11px;color:var(--muted);margin-top:8px;opacity:.8;word-break:break-word}
+.card.testing{cursor:pointer}
+.card.testing .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.card.testing .answer{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.card.testing.revealed .answer{display:block}
+.card.testing.revealed .hint{display:none}
+.empty{text-align:center;color:var(--muted);font-size:14px;padding:48px 0}
+footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:11px;line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+  <div class="head">
+    <div>
+      <h1>热词本</h1>
+      <p class="sub">CATTI 三级口译 · 点卡片可翻面自测</p>
+    </div>
+    <div class="stat" id="stat"></div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索中文 / 英文 / 出处…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="搜索词条">
+    </div>
+    <div class="chips" id="chips" role="tablist" aria-label="分类"></div>
+    <div class="bar">
+      <button type="button" class="toggle" id="test" aria-pressed="false">🎯 自测模式</button>
+      <button type="button" class="toggle" id="shuffle" aria-pressed="false">🔀 打乱</button>
+    </div>
+    <div id="list"></div>
+    <footer>
+      <div>数据来源：04-词汇本.md · 共 <span id="total"></span> 条</div>
+      <div>生成于 <span id="gen"></span></div>
+    </footer>
+  </div>
+</main>
+<noscript>请启用 JavaScript 以查看词条。</noscript>
+<script>
+const DATA = {"words":[{"id":"V001","date":"2026-12-13","term":"fall short (of)","trans":"未达到（目标/预期）","note":"不及物，接 of；vs fall behind 落后","source":"12-12 直播课件《马斯克》","mastery":"新","review":0,"cat":"直播课"},{"id":"V002","date":"2026-12-14","term":"中埃关系","trans":"China-Egypt relationship","note":"外交报道开头套语","source":"12-14 热词（中国网）","mastery":"新","review":0,"cat":"热词"},{"id":"V003","date":"2026-12-14","term":"全面战略伙伴关系","trans":"comprehensive strategic partnership","note":"外交高频；搭配 deepen/establish；比 strategic partnership 高一级","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V004","date":"2026-12-14","term":"七十载","trans":"for 70 years","note":"数字+时间，口译直接反应","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V005","date":"2026-12-14","term":"风雨同舟","trans":"stand by each other rain or shine","note":"习语；对比 stand by sb 支持","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V006","date":"2026-12-14","term":"新征程","trans":"new journey","note":"政报高频","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V007","date":"2026-12-14","term":"发展战略对接","trans":"synergy in development strategies","note":"\"对接\"=synergy（协同），不是 docking；一带一路语境","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V008","date":"2026-12-14","term":"新蓝图","trans":"a new blueprint","note":"blueprint 蓝图","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V009","date":"2026-12-14","term":"宝贵的精神财富","trans":"an invaluable intellectual legacy","note":"legacy=精神财富/遗产；invaluable≠没价值，是无价","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V010","date":"2026-12-14","term":"两国人民","trans":"the peoples of the two countries","note":"peoples 用复数（民族意义），正式外交文体","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V011","date":"2026-12-14","term":"中方","trans":"Chinese side","note":"外交固定译法（vs China，口语化）","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V012","date":"2026-12-14","term":"正式建交","trans":"officially establish diplomatic relations","note":"establish diplomatic ties 亦可","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V013","date":"2026-12-14","term":"深化全面战略伙伴关系","trans":"deepen the comprehensive strategic partnership","note":"动词深化=deepen","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V014","date":"2026-12-14","term":"璀璨的文化瑰宝","trans":"splendid cultural heritage","note":"瑰宝译 heritage（文化遗产）比 treasure 自然","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V015","date":"2026-12-14","term":"古埃及文明","trans":"the ancient Egyptian civilization","note":"定语顺序 ancient + Egyptian","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V016","date":"2026-12-14","term":"中华文明","trans":"the Chinese civilization","note":"与 V015 对仗出现，记成串","source":"12-14 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V017","date":"2026-12-14","term":"be committed to sth/doing sth","trans":"致力于、投身于","note":"**12-14 每日一题答案 D**；to 是介词后接名词/doing，与 be dedicated to 构成并列；拓展 commit sth to sth=调拨/投入资源","source":"12-14 每日一题","mastery":"新","review":0,"cat":"每日一练"},{"id":"V018","date":"2026-12-14","term":"be inclined to do sth","trans":"使倾向于、有意于","note":"to 是不定式后接动词原形——题干空格后是 to+名词 teaching，**语法不匹配排除**；vs incline to think/act","source":"12-14 每日一题","mastery":"新","review":0,"cat":"每日一练"},{"id":"V019","date":"2026-12-14","term":"attribute sth to sth","trans":"把……归因于","note":"被动 sth be attributed to sth，**主语只能是事物**——题干主语是人，排除","source":"12-14 每日一题","mastery":"新","review":0,"cat":"每日一练"},{"id":"V020","date":"2026-12-14","term":"credit sb with sth","trans":"归功于","note":"sth be credited to sb（主语多为物）；**人作主语不能用** be credited to，排除","source":"12-14 每日一题","mastery":"新","review":0,"cat":"每日一练"},{"id":"V021","date":"2026-12-13","term":"tobacco","trans":"烟草，烟叶","note":"源自西班牙语 tobaco","source":"12-13 外刊001《Tobacco monopoly》","mastery":"新","review":0,"cat":"外刊"},{"id":"V022","date":"2026-12-13","term":"monopoly","trans":"垄断；垄断者；专卖权","note":"mono（独一）+poly（多）→一家占尽市场；have the monopoly on sth","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V023","date":"2026-12-13","term":"loom (over)","trans":"赫然显现；（不祥之事）逼近","note":"loom over 笼罩/逼近，**标题词**；an unwanted event looms","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V024","date":"2026-12-13","term":"quip","trans":"说俏皮话；妙语","note":"throw out a quip；quip≈quick 俏皮","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V025","date":"2026-12-13","term":"gunpowder","trans":"火药","note":"gun+powder 枪里的粉末","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V026","date":"2026-12-13","term":"compass","trans":"指南针；圆规","note":"internal compass 内心的方向感","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V027","date":"2026-12-13","term":"pharmacist","trans":"药剂师","note":"pharmac（制药）+ist","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V028","date":"2026-12-13","term":"hatch","trans":"孵化；策划","note":"hatch an idea 想出主意（文中药剂师 hatch the idea）","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V029","date":"2026-12-13","term":"wean sb off sth","trans":"使戒掉（烟/习惯）","note":"wean 原义\"断奶\"；wean smokers off tobacco","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V030","date":"2026-12-13","term":"brand","trans":"品牌；商标","note":"源自古北欧\"火印/烙印\"→商标","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V031","date":"2026-12-13","term":"vape / vaping","trans":"吸电子烟 / 电子烟","note":"vap（vapor 烟雾）+e","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V032","date":"2026-12-13","term":"consultancy","trans":"咨询公司","note":"consult+ancy；Frost & Sullivan 是咨询公司","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V033","date":"2026-12-13","term":"spy","trans":"突然看见；认出","note":"**spy an opportunity 发现商机**（≠间谍义）","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V034","date":"2026-12-13","term":"triple","trans":"使成三倍","note":"tri（三）+ple；has nearly tripled 近乎三倍","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V035","date":"2026-12-13","term":"tidy","trans":"相当大的；整齐的","note":"**tidy profit 可观利润**（tidy≠整洁）；a tidy sum","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V036","date":"2026-12-13","term":"pre-tax","trans":"纳税前的","note":"pre-tax profit 税前利润","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V037","date":"2026-12-13","term":"profit","trans":"利润","note":"make a profit；动词=获利","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V038","date":"2026-12-13","term":"component","trans":"组件；组成部分","note":"com+pon+ent；exporting components 出口组件","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V039","date":"2026-12-13","term":"hawk","trans":"叫卖；雄鹰","note":"hawk sth 沿街叫卖（中古低地德语 hoken）；名=鹰","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V040","date":"2026-12-13","term":"derive (from)","trans":"源于","note":"optimism derives from the prospect of…","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V041","date":"2026-12-13","term":"prospect","trans":"前途；预期","note":"pro（前）+spect（看）；the prospect of rapid growth","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V042","date":"2026-12-13","term":"outlook","trans":"展望；前景","note":"the outlook darkens 前景转暗（标题呼应 loom over）","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V043","date":"2026-12-13","term":"cede","trans":"放弃；割让","note":"**cede ground to 不战让地盘**；源于拉丁语 cedere 走开","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V044","date":"2026-12-13","term":"take off","trans":"起飞；脱下；突然走红","note":"本文取\"走红\"（vaping first took off）","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V045","date":"2026-12-13","term":"amount to","trans":"总计达，相当于","note":"数字新闻高频：sales amounted to $2.7bn","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V046","date":"2026-12-13","term":"according to","trans":"根据；据……所说","note":"引来源套语","source":"12-13 外刊001","mastery":"新","review":0,"cat":"外刊"},{"id":"V047","date":"2026-12-14","term":"vent","trans":"发泄（v.）","note":"vent one's fury at 对……发泄怒火；通 wind 风","source":"12-14 外刊002《Anti-France protests》","mastery":"新","review":0,"cat":"外刊"},{"id":"V048","date":"2026-12-14","term":"animosity","trans":"憎恶，仇恨，敌意","note":"animo（enemy 敌人）+sity；feelings of animosity","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V049","date":"2026-12-14","term":"erupt","trans":"爆发；喷出","note":"e（向外）+rupt（破坏，如 bankrupt）；violence erupts","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V050","date":"2026-12-14","term":"boycott","trans":"联合抵制","note":"源自爱尔兰地主 Charles Boycott 之名（被众人抵制的\"鼻祖\"）；call for a boycott of","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V051","date":"2026-12-14","term":"condemn","trans":"谴责；声讨","note":"con+demn（damn）；condemn sb to sth 判处","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V052","date":"2026-12-14","term":"prophet","trans":"先知；预言者","note":"pro（前）+phet（说）；Prophet Muhammad 先知穆罕默德","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V053","date":"2026-12-14","term":"backlash","trans":"反冲；强烈抵制","note":"back+lash（鞭子）；backlash intensify 反冲加剧，政经高频","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V054","date":"2026-12-14","term":"intensify / intensified","trans":"加剧；加强","note":"in+tens（延伸，如 extension）+ify","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V055","date":"2026-12-14","term":"effigy","trans":"雕像，肖像（复数 effigies）","note":"burn sb in effigy 烧某人肖像（抗议习语）","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V056","date":"2026-12-14","term":"placard","trans":"海报，标语牌","note":"pla（place）+card；carry placards 举标语牌","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V057","date":"2026-12-14","term":"denounce","trans":"谴责；公然抨击","note":"de+nounce（announce）；**denounce…as 斥……为**","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V058","date":"2026-12-14","term":"ridicule","trans":"嘲笑，奚落（名动同形）","note":"ridi（笑）+cule；与 make fun of 一文互文","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V059","date":"2026-12-14","term":"call for","trans":"呼吁","note":"call for a boycott of 呼吁抵制；= require/demand","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V060","date":"2026-12-14","term":"make fun of","trans":"嘲弄","note":"= ridicule；make fun of our beloved Prophet","source":"12-14 外刊002","mastery":"新","review":0,"cat":"外刊"},{"id":"V061","date":"2026-12-15","term":"immerse oneself in sth","trans":"使沉浸于；专心于","note":"**12-15 每日一练答案 A**；题干用 within 替换介词 in；immerse oneself in sth 固定搭配","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V062","date":"2026-12-15","term":"surround oneself with","trans":"使自己处于……包围之中","note":"干扰项 B；强调四周环绕，不强调“沉浸投入”","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V063","date":"2026-12-15","term":"obsess","trans":"使痴迷；使困扰","note":"干扰项 C；be obsessed with 痴迷于（with 不是 in）","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V064","date":"2026-12-15","term":"encircle","trans":"环绕；包围","note":"干扰项 D；en-（使）+ circle（圈）","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V065","date":"2026-12-15","term":"mesmerizing","trans":"迷人的；令人着迷的","note":"题干词；mesmerize v. 使着迷","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V066","date":"2026-12-15","term":"enigmatic","trans":"神秘的；高深莫测的","note":"题干词；enigma n. 谜","source":"12-15 每日一练","mastery":"新","review":0,"cat":"每日一练"},{"id":"V067","date":"2026-12-15","term":"中埃苏伊士经贸合作区","trans":"the China-Egypt Suez Economic and Trade Cooperation Zone","note":"专名；经贸合作区 = Economic and Trade Cooperation Zone","source":"12-15 热词（飞书任务单）","mastery":"新","review":0,"cat":"热词"},{"id":"V068","date":"2026-12-15","term":"第一条城际电气化轻轨","trans":"first intercity electric light rail","note":"专名；电气化 = electric，非 electrified","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V069","date":"2026-12-15","term":"非洲第一高楼","trans":"Africa's tallest building","note":"最高建筑 = tallest building（非 highest）","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V070","date":"2026-12-15","term":"零关税","trans":"zero-tariff policy","note":"关税 tariff；修饰语放前","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V071","date":"2026-12-15","term":"千家万户","trans":"countless households","note":"households 复数","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V072","date":"2026-12-15","term":"友好互鉴","trans":"friendship and mutual learning","note":"互鉴 = mutual learning","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V073","date":"2026-12-15","term":"人文交流","trans":"people-to-people exchanges","note":"连字符 people-to-people；用复数 exchanges","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V074","date":"2026-12-15","term":"大埃及博物馆","trans":"the Grand Egyptian Museum","note":"专名，the 开头","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V075","date":"2026-12-15","term":"一票难求","trans":"see tickets sell out in seconds","note":"热词：秒光/一票难求；see + 宾语 + 动词原形","source":"12-15 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V076","date":"2026-12-15","term":"suburb","trans":"郊区","note":"in a suburb of Frankfurt（003 开篇地名）","source":"12-15 外刊003《Trade without trust》","mastery":"新","review":0,"cat":"外刊"},{"id":"V077","date":"2026-12-15","term":"commuter","trans":"通勤者","note":"commuter town 通勤小镇；commute 动词","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V078","date":"2026-12-15","term":"bid","trans":"出价；投标（v.&n.）","note":"bid to build telecoms networks 投标建网","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V079","date":"2026-12-15","term":"telecom","trans":"电信，电讯","note":"telecommunication 缩写；tele（far 远）","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V080","date":"2026-12-15","term":"symbolise","trans":"象征，代表","note":"= symbolize；symbolise the rise of 象征崛起","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V081","date":"2026-12-15","term":"daunting","trans":"使人畏缩的；令人怯步的","note":"通 doubt；a daunting prospect","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V082","date":"2026-12-15","term":"collapse","trans":"（突然）倒塌；坍塌","note":"col+lapse（slip）；**trust has collapsed 信任崩塌**","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V083","date":"2026-12-15","term":"razor-sharp","trans":"锋利的；犀利的","note":"razor-sharp prices 犀利低价（报价狠）","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V084","date":"2026-12-15","term":"dedication","trans":"奉献；献身","note":"de+dic（show）；dedication to 献身于","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V085","date":"2026-12-15","term":"assault","trans":"攻击；袭击（n.&v.）","note":"**subject sth to a legal assault 法律攻击**","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V086","date":"2026-12-15","term":"flashpoint","trans":"导火线；一触即发之地","note":"flash+point；冲突报道高频","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V087","date":"2026-12-15","term":"saga","trans":"一系列的事件","note":"源自冰岛/挪威古代口传传奇；the Huawei saga","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V088","date":"2026-12-15","term":"coherent","trans":"连贯的；有条理的","note":"co+her（粘，如 adhere）+ent；a coherent strategy","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V089","date":"2026-12-15","term":"authoritarian","trans":"独裁主义的","note":"authority+arian；authoritarian China","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V090","date":"2026-12-15","term":"anarchy","trans":"无政府状态；混乱","note":"an（无）+arch（统治者）+y；monarch 君主同根","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V091","date":"2026-12-15","term":"architecture","trans":"架构；建筑学","note":"a new trade architecture 新贸易架构（引申）","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V092","date":"2026-12-15","term":"spy","trans":"间谍（n.）；监视；突然看见","note":"spy on sb 监视；aid spying 助间谍活动","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V093","date":"2026-12-15","term":"subsidise","trans":"资助；给补助金","note":"= subsidize；subsidised technology 受补贴技术","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V094","date":"2026-12-15","term":"cell","trans":"秘密小组","note":"a cell of cyber-experts 网络专家小组","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V095","date":"2026-12-15","term":"cyber","trans":"计算机/网络的","note":"cyber-security 网络安全","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V096","date":"2026-12-15","term":"monitor","trans":"监视器（n.）；监控（v.）","note":"monitor the gear 监控设备","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V097","date":"2026-12-15","term":"gear","trans":"装置，工具","note":"Huawei's gear 华为设备（=equipment）","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V098","date":"2026-12-15","term":"embrace","trans":"拥抱（n.&v.）","note":"em+brace（手臂）；**a naive embrace of 天真拥抱**","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V099","date":"2026-12-15","term":"set up","trans":"创建；建立","note":"set up sales offices 设立销售处","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V100","date":"2026-12-15","term":"commuter town","trans":"通勤者市镇（卧城）","note":"住在 A 镇、去 B 城上班","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V101","date":"2026-12-15","term":"depend on","trans":"依赖，依靠","note":"depend on subsidised technology 依赖补贴技术","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V102","date":"2026-12-15","term":"state capitalism","trans":"国家资本主义","note":"政经术语；与 state socialism 近义","source":"12-15 外刊003","mastery":"新","review":0,"cat":"外刊"},{"id":"V103","date":"2026-12-16","term":"古老文明","trans":"time-honored civilizations","note":"历史悠久的 = time-honored；复数 civilizations","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V104","date":"2026-12-16","term":"尼罗河","trans":"the Nile","note":"专名，带 the","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V105","date":"2026-12-16","term":"文明交流","trans":"exchanges among civilizations","note":"among 用于三者以上","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V106","date":"2026-12-16","term":"文化遗产","trans":"cultural heritage","note":"heritage 不可数","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V107","date":"2026-12-16","term":"和谐相处","trans":"harmonious coexistence","note":"harmonious + coexistence","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V108","date":"2026-12-16","term":"拉紧两国人民相知相亲纽带","trans":"forge a stronger bond of mutual understanding and affinity between our two peoples","note":"forge a bond 拉紧纽带；affinity 亲近感；two peoples 复数","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V109","date":"2026-12-16","term":"注入新动能","trans":"inject new momentum","note":"inject momentum into sth","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V110","date":"2026-12-16","term":"人类命运共同体","trans":"community with a shared future for humanity","note":"官方译法，整句背","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V111","date":"2026-12-16","term":"平等互信的真诚朋友","trans":"sincere friends committed to equality and mutual trust","note":"committed to + 名词；互信 = mutual trust","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V112","date":"2026-12-16","term":"尼罗河滋养的沃土","trans":"land nourished by the Nile","note":"nourish 滋养；过去分词后置定语","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V113","date":"2026-12-16","term":"厚重的文明","trans":"profound civilization","note":"profound 深厚的、深远的","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V114","date":"2026-12-16","term":"守护人类文化遗产","trans":"protect humanity's cultural heritage","note":"humanity's 人类的所有格","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V115","date":"2026-12-16","term":"并肩前行","trans":"press ahead side by side","note":"press ahead 奋力前行","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V116","date":"2026-12-16","term":"紧密联系和深厚友谊","trans":"close bonds and deep friendship","note":"close bonds 紧密联系","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"},{"id":"V117","date":"2026-12-16","term":"开启了友好合作的大门","trans":"marking the start of friendly cooperation with...","note":"marking 现在分词作状语；with 后接对象","source":"12-16 热词","mastery":"新","review":0,"cat":"热词"}],"generatedAt":"2026-12-16 21:51"};
+(function () {
+  'use strict';
+  var words = DATA.words || [];
+  var state = { cat: '热词', q: '', test: false, shuffle: false };
+  var els = {
+    chips: document.getElementById('chips'),
+    list: document.getElementById('list'),
+    q: document.getElementById('q'),
+    stat: document.getElementById('stat'),
+    test: document.getElementById('test'),
+    shuffle: document.getElementById('shuffle'),
+    total: document.getElementById('total'),
+    gen: document.getElementById('gen')
+  };
+
+  function catCount(cat) {
+    return cat === '全部' ? words.length : words.filter(function (w) { return w.cat === cat; }).length;
+  }
+
+  function buildChips() {
+    var cats = ['热词', '全部', '外刊', '每日一练', '周测', '直播课'];
+    if (catCount('其他') > 0) cats.push('其他');
+    els.chips.innerHTML = '';
+    cats.forEach(function (c) {
+      if (catCount(c) === 0) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (state.cat === c ? ' active' : '');
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', state.cat === c ? 'true' : 'false');
+      var label = document.createElement('span');
+      label.textContent = c;
+      var n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = String(catCount(c));
+      b.appendChild(label);
+      b.appendChild(n);
+      b.addEventListener('click', function () {
+        state.cat = c;
+        buildChips();
+        render();
+      });
+      els.chips.appendChild(b);
+    });
+  }
+
+  function filtered() {
+    var arr = words.filter(function (w) { return state.cat === '全部' || w.cat === state.cat; });
+    var q = state.q.trim().toLowerCase();
+    if (q) {
+      arr = arr.filter(function (w) {
+        var hay = [w.id, w.date, w.term, w.trans, w.note, w.source, w.cat].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    return arr;
+  }
+
+  function sortByDate(arr) {
+    return arr.slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return b.id.localeCompare(a.id, undefined, { numeric: true });
+    });
+  }
+
+  function shuffleArr(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function masteryClass(m) {
+    if (m === '掌握') return 'known';
+    if (m === '模糊') return 'fuzzy';
+    return 'new';
+  }
+
+  function cardEl(w) {
+    var isCJK = /[\u4e00-\u9fff]/.test(w.term);
+    var card = document.createElement('article');
+    card.className = 'card' + (state.test ? ' testing' : '');
+    card.dataset.id = w.id;
+
+    var top = document.createElement('div');
+    top.className = 'top';
+    var id = document.createElement('span');
+    id.className = 'id';
+    id.textContent = w.id;
+    var cat = document.createElement('span');
+    cat.className = 'cat';
+    cat.textContent = w.cat;
+    var mastery = document.createElement('span');
+    mastery.className = 'mastery ' + masteryClass(w.mastery);
+    mastery.textContent = w.mastery;
+    top.append(id, cat, mastery);
+    card.appendChild(top);
+
+    if (state.test) {
+      var prompt = document.createElement('div');
+      prompt.className = 'term';
+      prompt.textContent = isCJK ? w.term : w.trans;
+      var hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = '点按查看答案';
+      var answer = document.createElement('div');
+      answer.className = 'answer';
+      var trans = document.createElement('div');
+      trans.className = 'trans';
+      trans.textContent = isCJK ? w.trans : w.term;
+      answer.appendChild(trans);
+      if (w.note) {
+        var note = document.createElement('div');
+        note.className = 'note';
+        note.textContent = w.note;
+        answer.appendChild(note);
+      }
+      if (w.source) {
+        var src = document.createElement('div');
+        src.className = 'src';
+        src.textContent = w.source;
+        answer.appendChild(src);
+      }
+      card.append(prompt, hint, answer);
+      card.addEventListener('click', function () {
+        card.classList.toggle('revealed');
+      });
+    } else {
+      var term = document.createElement('div');
+      term.className = 'term';
+      term.textContent = w.term;
+      var trans2 = document.createElement('div');
+      trans2.className = 'trans';
+      trans2.textContent = w.trans;
+      card.append(term, trans2);
+      if (w.note) {
+        var note2 = document.createElement('div');
+        note2.className = 'note';
+        note2.textContent = w.note;
+        card.appendChild(note2);
+      }
+      if (w.source) {
+        var src2 = document.createElement('div');
+        src2.className = 'src';
+        src2.textContent = w.source;
+        card.appendChild(src2);
+      }
+    }
+    return card;
+  }
+
+  function render() {
+    var arr = filtered();
+    els.stat.textContent = state.cat + ' ' + catCount(state.cat) + ' 条';
+    els.list.innerHTML = '';
+    if (!arr.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '没有匹配的词条';
+      els.list.appendChild(empty);
+      return;
+    }
+    var list = state.shuffle ? shuffleArr(arr) : sortByDate(arr);
+    if (state.shuffle) {
+      list.forEach(function (w) { els.list.appendChild(cardEl(w)); });
+      return;
+    }
+    var counts = {};
+    list.forEach(function (w) { counts[w.date] = (counts[w.date] || 0) + 1; });
+    var current = null;
+    var section = null;
+    list.forEach(function (w) {
+      if (w.date !== current) {
+        current = w.date;
+        section = document.createElement('section');
+        section.className = 'group';
+        var h = document.createElement('h2');
+        h.textContent = w.date.slice(5).replace('-', '.') + ' · ' + counts[w.date] + ' 条';
+        section.appendChild(h);
+        els.list.appendChild(section);
+      }
+      section.appendChild(cardEl(w));
+    });
+  }
+
+  els.total.textContent = String(words.length);
+  els.gen.textContent = DATA.generatedAt || '';
+  els.q.addEventListener('input', function () { state.q = els.q.value; render(); });
+  els.test.addEventListener('click', function () {
+    state.test = !state.test;
+    els.test.classList.toggle('active', state.test);
+    els.test.setAttribute('aria-pressed', state.test ? 'true' : 'false');
+    render();
+  });
+  els.shuffle.addEventListener('click', function () {
+    state.shuffle = !state.shuffle;
+    els.shuffle.classList.toggle('active', state.shuffle);
+    els.shuffle.setAttribute('aria-pressed', state.shuffle ? 'true' : 'false');
+    render();
+  });
+  if (catCount('热词') === 0) state.cat = '全部';
+  buildChips();
+  render();
+})();
+</script>
+</body>
+</html>
