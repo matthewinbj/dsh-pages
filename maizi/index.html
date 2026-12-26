@@ -234,6 +234,66 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
   .study-list{padding:8px}
   .study-settings-row input{width:56px}
 }
+@media (max-width:760px){
+  .app{padding:10px 10px 24px}
+  .top{gap:8px}
+  .logo{width:34px;height:34px;border-radius:10px;font-size:18px}
+  h1{font-size:18px}
+  .sub{font-size:11px;margin-top:1px}
+  .head-actions{gap:6px}
+  .sync-info{font-size:11px;max-width:180px}
+  .tool-btn{padding:6px 9px;font-size:11.5px}
+  .study-overview{padding:8px 10px;gap:4px;border-radius:12px}
+  .ov-row{gap:3px 8px;font-size:11px;line-height:1.35}
+  .ov-item strong,.ov-today strong{font-size:12.5px}
+  .ov-item em{font-size:10px}
+  .study-toolbar{gap:5px;margin-top:8px}
+  .study-pool-left{display:none}
+  .study-settings{padding:6px 10px;font-size:11px;margin-top:8px}
+  .study-settings-row{gap:6px 8px;margin-top:8px}
+  .study-pool{margin-top:10px;border-radius:12px}
+  .study-pool-head{padding:6px 9px;gap:6px}
+  .study-pool-title{gap:5px}
+  .study-pool-title strong{font-size:13px}
+  .study-pool-summary{font-size:10.5px}
+  .study-pool-head .study-done-btn{padding:4px 8px;font-size:11px}
+  .study-list{gap:5px;padding:7px}
+  .study-list .row{border-radius:10px}
+  .row-study .row-main{
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:
+      "word rating"
+      "word detail"
+      "mean mean";
+    gap:3px 8px;
+    padding:8px 9px 9px;
+    align-items:start;
+  }
+  .row-study .word-col{grid-area:word;min-width:0}
+  .row-study .rating-col{grid-area:rating;display:flex;justify-content:flex-end;align-items:flex-start}
+  .row-study .detail-col{grid-area:detail;display:flex;justify-content:flex-end;align-items:flex-start;padding:0}
+  .row-study .mean-col{grid-area:mean;min-width:0}
+  .row-study .word-head{gap:4px;flex-wrap:wrap}
+  .row-study .word-static{font-size:16px;line-height:1.25}
+  .row-study .phonetic-inline{font-size:10.5px}
+  .row-study .speak{font-size:12px;padding:1px}
+  .row-study .word-meta{gap:3px;margin-top:2px}
+  .row-study .tag{font-size:10px;line-height:1.25;padding:0 4px}
+  .row-study .study-meaning{padding:4px 7px;font-size:12.5px;line-height:1.4;border-radius:7px}
+  .row-study .study-act{padding:4px 7px;font-size:11px;border-radius:7px}
+  .row-study .mean-detail{padding:4px 7px;font-size:10.5px;border-radius:7px}
+  .row-study .detail{padding:8px 10px 10px}
+  .row-study .detail-head{display:none}
+  .row-study .detail-word{font-size:16px}
+  .row-study .phonetic{font-size:11px}
+  .row-study .detail-sec{margin-top:7px}
+  .row-study .detail-label{font-size:10.5px;margin-bottom:2px}
+  .row-study .detail-text{font-size:12px;line-height:1.55}
+  .row-study .example-en{font-size:12px}
+  .row-study .example-zh{font-size:11px}
+  .study-note{font-size:10.5px;line-height:1.5;margin-top:8px}
+  .foot{margin-top:14px;font-size:10.5px}
+}
 </style>
 </head>
 <body>
@@ -2415,6 +2475,16 @@ function createSyncController(options = {}) {
     return row ? row.w : null;
   }
 
+  function scrollStudyDetailIntoView(word) {
+    var rows = studyViewEl.querySelectorAll('.row-study');
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute('data-word') === word) {
+        rows[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+  }
+
   function handleStudyAction(word, action) {
     if (!word) return;
     if (GITHUB_MODE && ML && learningState) {
@@ -3326,12 +3396,15 @@ function createSyncController(options = {}) {
         studyDetailState.detailsError = null;
         loadDetails().then(function () {
           renderStudy();
+          scrollStudyDetailIntoView(word);
         }).catch(function (err) {
           studyDetailState.detailsError = (err && err.message) || '详细解释加载失败';
           renderStudy();
+          scrollStudyDetailIntoView(word);
         });
       }
       renderStudy();
+      scrollStudyDetailIntoView(word);
     } else if (action === 'study-speak') {
       if (word) speakWord(word);
     }
