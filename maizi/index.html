@@ -3326,8 +3326,12 @@ function createSyncController(options = {}) {
       });
   }
 
-  function speakWord(word) {
+  var speechAudio = null;
+  var speechSeq = 0;
+
+  function speakWithSpeechSynthesis(word, seq) {
     try {
+      if (seq !== speechSeq) return;
       if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
       window.speechSynthesis.cancel();
       var utterance = new SpeechSynthesisUtterance(word);
@@ -3335,6 +3339,30 @@ function createSyncController(options = {}) {
       utterance.rate = 0.9;
       window.speechSynthesis.speak(utterance);
     } catch (err) { /* 不支持朗读时忽略 */ }
+  }
+
+  function speakWord(word) {
+    if (!word) return;
+    var seq = ++speechSeq;
+    if (speechAudio) {
+      try { speechAudio.pause(); } catch (err) { /* 忽略 */ }
+      speechAudio = null;
+    }
+    try {
+      var audio = new Audio('https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(word) + '&type=2');
+      speechAudio = audio;
+      var fellBack = false;
+      var fallback = function () {
+        if (fellBack || seq !== speechSeq) return;
+        fellBack = true;
+        speakWithSpeechSynthesis(word, seq);
+      };
+      audio.addEventListener('error', fallback);
+      var playing = audio.play();
+      if (playing && typeof playing.catch === 'function') playing.catch(fallback);
+    } catch (err) {
+      speakWithSpeechSynthesis(word, seq);
+    }
   }
 
   app.addEventListener('click', function (event) {
