@@ -502,11 +502,18 @@ function normalizeLearning(raw) {
       const key = dateText(date);
       if (!key || !isObj(src.days[date])) continue;
       const day = src.days[date];
-      learning.days[key] = {
+      const normalizedDay = {
         autoAssigned: day.autoAssigned === true,
         autoCount: int(day.autoCount, 0, 0),
         manualCount: int(day.manualCount, 0, 0),
       };
+      if (Array.isArray(day.autoWords)) {
+        normalizedDay.autoWords = day.autoWords.filter((word) => typeof word === 'string');
+      }
+      if (typeof day.autoBatch === 'number' && Number.isFinite(day.autoBatch)) {
+        normalizedDay.autoBatch = Math.floor(day.autoBatch);
+      }
+      learning.days[key] = normalizedDay;
     }
   }
   if (isObj(src.words)) {
@@ -545,6 +552,26 @@ function isLearningCategory(level) {
   return level === 'know' || level === 'sight' || level === 'strange';
 }
 
+function shuffle(list, random = Math.random) {
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// 新词列表的展示顺序也按当天打散，避免看起来像按字母表推送。
+function dayOrder(word, today) {
+  let hash = 2166136261;
+  const text = `${today}|${word}`;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 /** 待学池：已列入 了解/眼熟/陌生 且还没有学习记录的词。 */
 function waitingPools(learning, ratings, words) {
   const pools = { know: [], sight: [], strange: [] };
@@ -580,7 +607,7 @@ function addNewWord(learning, today, word, now) {
  * 今日首次打开学习页时生成自动新词（每天只自动加一次）。
  * 规则：今日新学任务 >= 目标后不再加；否则按 了解→眼熟→陌生 的配额补。
  */
-function ensureDayAssigned(learning, ratings, words, today, now = Date.now()) {
+function ensureDayAssigned(learning, ratings, words, today, now = Date.now(), random = Math.random) {
   if (!isObj(learning.days[today])) learning.days[today] = { autoAssigned: false, autoCount: 0, manualCount: 0 };
   const day = learning.days[today];
   if (day.autoAssigned) return { added: [], assigned: false };
@@ -596,20 +623,23 @@ function ensureDayAssigned(learning, ratings, words, today, now = Date.now()) {
   for (const category of CATEGORY_ORDER) {
     if (slots <= 0) break;
     const quota = learning.settings.autoQuota[category] || 0;
-    const take = Math.min(quota, slots, pools[category].length);
+    const pool = shuffle(pools[category], random);
+    const take = Math.min(quota, slots, pool.length);
     for (let i = 0; i < take; i += 1) {
-      const word = pools[category][i];
+      const word = pool[i];
       if (addNewWord(learning, today, word, now)) added.push(word);
     }
     slots -= take;
   }
   day.autoAssigned = true;
   day.autoCount = added.length;
+  day.autoWords = added.slice();
+  day.autoBatch = now;
   return { added, assigned: true };
 }
 
 /** 手动「新增5个生词」：不卡 100 上限；不足 5 个则有几个补几个。 */
-function addManualNew(learning, ratings, words, today, limit = 5, now = Date.now()) {
+function addManualNew(learning, ratings, words, today, limit = 5, now = Date.now(), random = Math.random) {
   if (!isObj(learning.days[today])) learning.days[today] = { autoAssigned: false, autoCount: 0, manualCount: 0 };
   const day = learning.days[today];
   const pools = waitingPools(learning, ratings, words);
@@ -617,7 +647,7 @@ function addManualNew(learning, ratings, words, today, limit = 5, now = Date.now
   let left = Math.max(0, int(limit, 5, 0));
   for (const category of CATEGORY_ORDER) {
     if (left <= 0) break;
-    for (const word of pools[category]) {
+    for (const word of shuffle(pools[category], random)) {
       if (left <= 0) break;
       if (addNewWord(learning, today, word, now)) {
         added.push(word);
@@ -786,6 +816,9 @@ function buildView(learning, ratings, words, today) {
     const rb = learning.words[b];
     if (ra.nextDue !== rb.nextDue) return ra.nextDue < rb.nextDue ? -1 : 1;
     if ((ra.seen === 0) !== (rb.seen === 0)) return ra.seen === 0 ? -1 : 1;
+    const ha = dayOrder(a, today);
+    const hb = dayOrder(b, today);
+    if (ha !== hb) return ha - hb;
     return byOrder(a, b);
   });
   reviewWords.sort((a, b) => {
@@ -1148,6 +1181,10 @@ function pickNewer(left, right) {
   return stableJson(left) >= stableJson(right) ? left : right;
 }
 
+function isUntouchedLearning(record) {
+  return !!record && record.phase === 'learning' && record.seen === 0 && !record.lastDoneDate;
+}
+
 function mergeLearningSnapshots(localRaw, remoteRaw) {
   const local = normalizeLearning(localRaw);
   const remote = normalizeLearning(remoteRaw);
@@ -1174,11 +1211,61 @@ function mergeLearningSnapshots(localRaw, remoteRaw) {
     const l = local.days[date];
     const r = remote.days[date];
     if (!l && !r) continue;
-    merged.days[date] = {
+    const lBatch = l && typeof l.autoBatch === 'number' ? l.autoBatch : -1;
+    const rBatch = r && typeof r.autoBatch === 'number' ? r.autoBatch : -1;
+    let newer = null;
+    let older = null;
+    let olderSide = null;
+    if (l && r) {
+      if (lBatch > rBatch) {
+        newer = l;
+        older = r;
+        olderSide = remote;
+      } else if (rBatch > lBatch) {
+        newer = r;
+        older = l;
+        olderSide = local;
+      } else if (Array.isArray(l.autoWords) && !Array.isArray(r.autoWords)) {
+        newer = l;
+        older = r;
+        olderSide = remote;
+      } else if (Array.isArray(r.autoWords) && !Array.isArray(l.autoWords)) {
+        newer = r;
+        older = l;
+        olderSide = local;
+      } else {
+        newer = r;
+        older = l;
+        olderSide = local;
+      }
+    } else {
+      newer = l || r;
+    }
+    const hasNewerAuto = !!(newer && Array.isArray(newer.autoWords));
+    const day = {
       autoAssigned: (!!l && l.autoAssigned) || (!!r && r.autoAssigned),
-      autoCount: Math.max(l ? l.autoCount : 0, r ? r.autoCount : 0),
+      autoCount: hasNewerAuto ? newer.autoCount : Math.max(l ? l.autoCount : 0, r ? r.autoCount : 0),
       manualCount: Math.max(l ? l.manualCount : 0, r ? r.manualCount : 0),
     };
+    if (hasNewerAuto) {
+      day.autoWords = newer.autoWords.slice();
+      if (typeof newer.autoBatch === 'number') day.autoBatch = newer.autoBatch;
+    }
+    merged.days[date] = day;
+    if (hasNewerAuto && older) {
+      const keep = new Set(newer.autoWords);
+      const oldAuto = Array.isArray(older.autoWords) ? older.autoWords : null;
+      if (oldAuto) {
+        for (const word of oldAuto) {
+          if (!keep.has(word) && isUntouchedLearning(merged.words[word])) delete merged.words[word];
+        }
+      } else if (older.manualCount === 0) {
+        // 兼容旧数据：旧端没有 autoWords 时，只移除旧端未学过的词。
+        for (const word of Object.keys((olderSide && olderSide.words) || {})) {
+          if (!keep.has(word) && isUntouchedLearning(merged.words[word])) delete merged.words[word];
+        }
+      }
+    }
   }
   return merged;
 }
