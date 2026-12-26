@@ -206,6 +206,9 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
 .study-act:hover{border-color:var(--brand);color:var(--brand)}
 .study-learn{border-color:var(--ok-bd);background:var(--ok-bg);color:var(--ok)}
 .study-forgot{border-color:var(--red-bd);background:var(--red-bg);color:var(--red)}
+.study-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.study-checkin{border-color:var(--brand);background:var(--brand-weak);color:var(--brand)}
+.study-checkin:hover{background:var(--brand);color:#fff}
 .study-empty{padding:24px 14px;text-align:center;font-size:12.5px;color:var(--muted)}
 .cover-zh .mean-col{visibility:hidden}
 .cover-en .word-col{visibility:hidden}
@@ -281,6 +284,7 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
   .row-study .tag{font-size:10px;line-height:1.25;padding:0 4px}
   .row-study .study-meaning{padding:4px 7px;font-size:12.5px;line-height:1.4;border-radius:7px}
   .row-study .study-act{padding:4px 7px;font-size:11px;border-radius:7px}
+  .row-study .study-actions{gap:4px;flex-wrap:wrap}
   .row-study .mean-detail{padding:4px 7px;font-size:10.5px;border-radius:7px}
   .row-study .detail{padding:8px 10px 10px}
   .row-study .detail-head{display:none}
@@ -370,7 +374,7 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
       <button type="button" id="study-add-btn" class="tool-btn">新增5个生词</button>
       <span id="study-pool-left" class="study-pool-left"></span>
       <span id="study-saved" class="saved" role="status" aria-live="polite"></span>
-      <button type="button" id="study-undo-btn" class="tool-btn study-undo-btn" disabled title="撤销上一步学习操作（已学会/忘记重来/新增生词/今天学完/保存设置）">取消上一步</button>
+      <button type="button" id="study-undo-btn" class="tool-btn study-undo-btn" disabled title="撤销上一步学习操作（已学会/忘记重来/打卡/新增生词/今天全部学完/保存设置）">取消上一步</button>
     </div>
     <details class="study-settings" id="study-settings">
       <summary>每日数量设置</summary>
@@ -385,18 +389,18 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
     <section class="study-pool" aria-label="新学池">
       <div class="study-pool-head">
         <div class="study-pool-title"><strong>新学池</strong><span id="study-new-summary" class="study-pool-summary"></span></div>
-        <button type="button" id="study-new-done" class="tool-btn study-done-btn">今天学完</button>
+        <button type="button" id="study-new-done" class="tool-btn study-done-btn" title="给新学池所有词打卡">今天全部学完</button>
       </div>
       <div id="study-new-list" class="study-list"></div>
     </section>
     <section class="study-pool" aria-label="复习池">
       <div class="study-pool-head">
         <div class="study-pool-title"><strong>复习池</strong><span id="study-review-summary" class="study-pool-summary"></span></div>
-        <button type="button" id="study-review-done" class="tool-btn study-done-btn">今天学完</button>
+        <button type="button" id="study-review-done" class="tool-btn study-done-btn" title="给复习池所有词打卡">今天全部学完</button>
       </div>
       <div id="study-review-list" class="study-list"></div>
     </section>
-    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天学完」才会记录学过一遍。学习期的词可手动点「已学会」；确认期（第11天起）的词可点「忘记重来」，会退回第1次重新走。每行显示它当前是第几次出现。</p>
+    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天全部学完」会给池子里所有词打卡。只学了一部分时，点每个词右侧的「打卡」记录今天学过；「已学会」是提前进入确认期；确认期（第11天起）的「忘记重来」会退回第1次重新走。每行显示它当前是第几次出现。</p>
   </section>
 
   <footer class="foot">
@@ -716,11 +720,29 @@ function completePool(learning, today, pool, now = Date.now()) {
   return processed;
 }
 
-/** 行上按钮：已学会 / 忘记重来。 */
+/** 单词右侧「打卡」：只推进当前这个词，不提前进入确认期。 */
+function completeWord(learning, today, word, now = Date.now()) {
+  const record = learning.words[word];
+  if (!record) return { ok: false, error: '这个词还没有开始学习记录' };
+  if (!record.nextDue || record.nextDue > today) return { ok: false, error: '这个词今天不在学习列表里' };
+  if (record.lastDoneDate === today) return { ok: false, error: '这个词今天已经打卡了' };
+  if (record.phase === 'learning') {
+    completeLearningRecord(record, today, now);
+    return { ok: true, action: 'done' };
+  }
+  if (record.phase === 'confirm') {
+    completeConfirmRecord(record, today, now);
+    return { ok: true, action: 'done' };
+  }
+  return { ok: false, error: '这个词已经彻底学会' };
+}
+
+/** 行上按钮：已学会 / 忘记重来 / 打卡。 */
 function applyAction(learning, today, word, action, now = Date.now()) {
   const record = learning.words[word];
   if (!record) return { ok: false, error: '这个词还没有开始学习记录' };
   if (!record.nextDue || record.nextDue > today) return { ok: false, error: '这个词今天不在学习列表里' };
+  if (action === 'done') return completeWord(learning, today, word, now);
   if (action === 'learned') {
     if (record.phase !== 'learning') return { ok: false, error: '这个词已经不在新学阶段了' };
     if (record.seen >= 5) return { ok: false, error: '第 9 天起会自动学会，不需要手动标记' };
@@ -2370,6 +2392,7 @@ function createSyncController(options = {}) {
     } else if (row.action === 'forgot') {
       actionHtml = '<button type="button" class="study-act study-forgot" data-action="study-forgot" data-word="' + key + '" title="退回第 1 次，重新走学习流程">忘记重来</button>';
     }
+    var checkinHtml = '<button type="button" class="study-act study-checkin" data-action="study-done" data-word="' + key + '" title="记录这个词今天已学，推进到下一次">打卡</button>';
     var detailHtml = entry
       ? '<div class="detail-col"><button type="button" class="mean-detail' + (expanded ? ' on' : '') +
         '" data-action="study-detail" data-word="' + key + '" aria-expanded="' + expanded + '">' +
@@ -2391,7 +2414,7 @@ function createSyncController(options = {}) {
         '</div>' +
         '<div class="mean-col"><div class="study-meaning">' + (entry ? esc(briefMeaning(entry)) : '') + '</div></div>' +
         detailHtml +
-        '<div class="rating-col">' + actionHtml + '</div>' +
+        '<div class="rating-col study-actions">' + actionHtml + checkinHtml + '</div>' +
       '</div>' +
       (expanded && entry ? detailHtmlContent(entry) : '') +
     '</article>';
@@ -2572,6 +2595,12 @@ function createSyncController(options = {}) {
     }
   }
 
+  function studyActionNote(action, word) {
+    if (action === 'learned') return '已标记「已学会」：' + word;
+    if (action === 'done') return '已打卡：' + word;
+    return '已重置：' + word + '，明天从第 1 次重新开始';
+  }
+
   function handleStudyAction(word, action) {
     if (!word) return;
     if (GITHUB_MODE && ML && learningState) {
@@ -2584,14 +2613,14 @@ function createSyncController(options = {}) {
       pushStudyUndoSnapshot(actionSnapshot);
       persistLearningState();
       studyData = localStudyView();
-      setStudyNote(action === 'learned' ? '已标记「已学会」：' + word : '已重置：' + word + '，明天从第 1 次重新开始');
+      setStudyNote(studyActionNote(action, word));
       return;
     }
     studyPost('api/study/action', { word: word, action: action })
       .then(function (data) {
         if (data.view) studyData = data.view;
         studyCanUndo = data.canUndo === true;
-        setStudyNote(action === 'learned' ? '已标记「已学会」：' + word : '已重置：' + word + '，明天从第 1 次重新开始');
+        setStudyNote(studyActionNote(action, word));
       })
       .catch(function (err) {
         setStudyNote('操作失败：' + ((err && err.message) || '未知错误'));
@@ -2607,14 +2636,14 @@ function createSyncController(options = {}) {
         persistLearningState();
       }
       studyData = localStudyView();
-      setStudyNote((pool === 'learning' ? '新学池' : '复习池') + '已记录 ' + processed + ' 个词');
+      setStudyNote((pool === 'learning' ? '新学池' : '复习池') + '已全部打卡 ' + processed + ' 个词');
       return;
     }
     studyPost('api/study/complete', { pool: pool })
       .then(function (data) {
         if (data.view) studyData = data.view;
         studyCanUndo = data.canUndo === true;
-        setStudyNote((pool === 'learning' ? '新学池' : '复习池') + '已记录 ' + (data.processed || 0) + ' 个词');
+        setStudyNote((pool === 'learning' ? '新学池' : '复习池') + '已全部打卡 ' + (data.processed || 0) + ' 个词');
       })
       .catch(function (err) {
         setStudyNote('记录失败：' + ((err && err.message) || '未知错误'));
@@ -3469,6 +3498,8 @@ function createSyncController(options = {}) {
       handleStudyAction(word, 'learned');
     } else if (action === 'study-forgot') {
       handleStudyAction(word, 'forgot');
+    } else if (action === 'study-done') {
+      handleStudyAction(word, 'done');
     } else if (action === 'study-detail') {
       if (!word) return;
       var entry = wordEntry(word);
