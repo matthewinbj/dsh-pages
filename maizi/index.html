@@ -254,7 +254,7 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
       <button type="button" id="sync-btn" class="tool-btn" title="从 maizi-data 分支拉取合并，并上传本地改动">同步</button>
       <button type="button" id="github-token-btn" class="tool-btn" hidden title="设置或更换 GitHub Token">Token</button>
       <a id="web-link" class="tool-btn web-link" href="./" target="_blank" rel="noopener noreferrer" title="在新窗口打开网页版">网页版</a>
-      <div class="tabs" role="tablist" aria-label="学习内容">
+      <div class="tabs" id="tabs" role="tablist" aria-label="学习内容">
         <button type="button" id="tab-words" class="tab on" role="tab" aria-selected="true" data-tab="words">单词</button>
         <button type="button" id="tab-study" class="tab" role="tab" aria-selected="false" data-tab="study">学习</button>
         <button type="button" id="tab-hot" class="tab" role="tab" aria-selected="false" data-tab="hot">热词</button>
@@ -1539,7 +1539,7 @@ function createSyncController(options = {}) {
   var studyUi = readJSON(KEY_STUDY_UI, {});
   var savedTab = readJSON(KEY_TAB, {});
   var activeTab = savedTab.tab === 'hot' ? 'hot' : savedTab.tab === 'study' ? 'study' : 'words';
-  if (GITHUB_MODE && activeTab === 'hot') activeTab = 'words';
+  if (GITHUB_MODE) activeTab = 'study';
   var FILTER_IDS = ['all', 'unrated', 'familiar', 'know', 'sight', 'strange'];
   var views = {
     words: {
@@ -2291,6 +2291,7 @@ function createSyncController(options = {}) {
   }
 
   function renderStudy() {
+    if (GITHUB_MODE) subtitleEl.textContent = '学习页 · 手机手动同步 · 每天以凌晨 4 点为界';
     studyCoverZhBtn.setAttribute('aria-pressed', studyCoverZh ? 'true' : 'false');
     studyCoverZhBtn.classList.toggle('on', studyCoverZh);
     studyCoverEnBtn.setAttribute('aria-pressed', studyCoverEn ? 'true' : 'false');
@@ -2632,6 +2633,7 @@ function createSyncController(options = {}) {
   var tabWordsBtn = document.getElementById('tab-words');
   var tabStudyBtn = document.getElementById('tab-study');
   var tabHotBtn = document.getElementById('tab-hot');
+  var tabsEl = document.getElementById('tabs');
   var app = document.getElementById('app');
   var browseViewEl = document.getElementById('browse-view');
   var studyViewEl = document.getElementById('study-view');
@@ -2732,7 +2734,7 @@ function createSyncController(options = {}) {
   }
 
   function updateTabUi() {
-    tabHotBtn.hidden = GITHUB_MODE;
+    if (tabsEl) tabsEl.hidden = GITHUB_MODE;
     tabWordsBtn.classList.toggle('on', activeTab === 'words');
     tabWordsBtn.setAttribute('aria-selected', String(activeTab === 'words'));
     tabStudyBtn.classList.toggle('on', activeTab === 'study');
@@ -2837,7 +2839,7 @@ function createSyncController(options = {}) {
 
   function switchTab(tab) {
     if (tab !== 'words' && tab !== 'hot' && tab !== 'study') return;
-    if (GITHUB_MODE && tab === 'hot') return;
+    if (GITHUB_MODE && tab !== 'study') return;
     if (activeTab === tab) return;
     activeTab = tab;
     writeJSON(KEY_TAB, { tab: tab });
