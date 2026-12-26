@@ -827,12 +827,34 @@ function buildView(learning, ratings, words, today) {
   const newWords = dueLearning(learning, today);
   const reviewWords = dueReview(learning, today);
   const order = new Map();
+  const entryByWord = new Map();
   for (let i = 0; i < words.length; i += 1) {
-    const w = words[i] && words[i].w;
-    if (w && !order.has(w)) order.set(w, i);
+    const entry = words[i];
+    const w = entry && entry.w;
+    if (w && !order.has(w)) {
+      order.set(w, i);
+      entryByWord.set(w, entry);
+    }
   }
   const byOrder = (a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9);
+  const examRank = (word) => {
+    const entry = entryByWord.get(word);
+    return entry && entry.c6 ? 0 : 1;
+  };
+  const categoryRank = (word) => {
+    const level = ratings[word];
+    if (level === 'strange') return 0;
+    if (level === 'sight') return 1;
+    if (level === 'know') return 2;
+    return 3;
+  };
   newWords.sort((a, b) => {
+    const ea = examRank(a);
+    const eb = examRank(b);
+    if (ea !== eb) return ea - eb;
+    const ca = categoryRank(a);
+    const cb = categoryRank(b);
+    if (ca !== cb) return ca - cb;
     const ra = learning.words[a];
     const rb = learning.words[b];
     if (ra.nextDue !== rb.nextDue) return ra.nextDue < rb.nextDue ? -1 : 1;
