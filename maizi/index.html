@@ -403,7 +403,7 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
       </div>
       <div id="study-review-list" class="study-list"></div>
     </section>
-    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天全部学完」会给池子里所有词打卡并推进下一次复习。只学了一部分时，点每个词右侧的「学到这」贴个位置标签（只告诉你刚才学到哪，不改单词状态）；「已学会」是提前进入确认期；确认期（第11天起）的「忘记重来」会退回第1次重新走。每行显示它当前是第几次出现。</p>
+    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天全部学完」会给池子里所有词打卡并推进下一次复习。只学了一部分时，点每个词右侧的「学到这」贴个位置标签（只告诉你刚才学到哪，不改单词状态）；「已学会」是提前进入确认期（次日先确认一次）；确认期的「忘记重来」会退回第1次重新走。每行显示它当前是第几次出现。</p>
   </section>
 
   <footer class="foot">
@@ -422,7 +422,8 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
 const CATEGORY_ORDER = ['know', 'sight', 'strange'];
 const CATEGORY_LABEL = { know: '了解', sight: '眼熟', strange: '陌生' };
 const LEARNING_OFFSETS = [0, 1, 2, 3, 5, 8]; // 第 1、2、3、4、6、9 天
-const CONFIRM_OFFSETS = [2, 5, 12]; // 学会后第 2、5、12 天确认（自动第 9 天学会 → 第 11/14/21 天）
+const CONFIRM_OFFSETS = [2, 5, 12]; // 自动第 9 天学会 → 第 11/14/21 天确认
+const EARLY_CONFIRM_OFFSET = 1; // 手动「已学会」→ 次日先确认一次，之后仍按 +5/+12 天
 const DEFAULT_SETTINGS = {
   newTaskTarget: 100,
   autoQuota: { know: 7, sight: 5, strange: 4 },
@@ -491,6 +492,11 @@ function normalizeRecord(raw) {
   }
   if (phase === 'confirm' && !record.learnedAt) {
     record.learnedAt = record.lastDoneDate || record.nextDue;
+  }
+  // 手动「已学会」（seen 还未到自动学会的 6）首次确认排在次日；
+  // 兼容旧数据：12-26 改节奏前旧记录被统一排到了 +2 天，读取时校正到次日。
+  if (record.phase === 'confirm' && record.confirmDone === 0 && record.seen < 6 && record.learnedAt) {
+    record.nextDue = addDays(record.learnedAt, EARLY_CONFIRM_OFFSET);
   }
   return record;
 }
@@ -754,7 +760,7 @@ function applyAction(learning, today, word, action, now = Date.now()) {
     record.phase = 'confirm';
     record.learnedAt = today;
     record.confirmDone = 0;
-    record.nextDue = addDays(today, CONFIRM_OFFSETS[0]);
+    record.nextDue = addDays(today, EARLY_CONFIRM_OFFSET);
     record.lastDoneDate = today;
     record.updated = now;
     return { ok: true, action };
@@ -2421,7 +2427,7 @@ function createSyncController(options = {}) {
     var marked = isStudyMarked(pool, word);
     var actionHtml = '';
     if (row.action === 'learned') {
-      actionHtml = '<button type="button" class="study-act study-learn" data-action="study-learned" data-word="' + key + '" title="提前标记为已学会，进入 2/5/12 天确认">已学会</button>';
+      actionHtml = '<button type="button" class="study-act study-learn" data-action="study-learned" data-word="' + key + '" title="提前标记为已学会，次日先确认一次（之后 +5/+12 天）">已学会</button>';
     } else if (row.action === 'forgot') {
       actionHtml = '<button type="button" class="study-act study-forgot" data-action="study-forgot" data-word="' + key + '" title="退回第 1 次，重新走学习流程">忘记重来</button>';
     }
