@@ -2430,6 +2430,21 @@ function createSyncController(options = {}) {
     return !!(studyMark && studyMark.date === localDate() && studyMark.pool === pool && studyMark.word === word);
   }
 
+  function updateStudyMarkButtons(pool, word, marked) {
+    var buttons = studyViewEl.querySelectorAll('[data-action="study-mark"]');
+    var key = esc(word);
+    for (var i = 0; i < buttons.length; i += 1) {
+      var button = buttons[i];
+      if (button.getAttribute('data-pool') !== pool || button.getAttribute('data-word') !== key) continue;
+      button.classList.toggle('on', marked);
+      button.textContent = marked ? '已标记' : '学到这';
+      button.setAttribute('aria-pressed', marked ? 'true' : 'false');
+      button.title = marked
+        ? '再点清除位置标签（不影响单词状态）'
+        : '点一下贴个位置标签「刚学到这里」（只标记位置，不影响单词状态）';
+    }
+  }
+
   function studyRowHtml(row, pool) {
     var word = row.w;
     var key = esc(word);
@@ -2460,7 +2475,7 @@ function createSyncController(options = {}) {
           '</div>' +
           '<div class="word-meta">' +
             '<span class="tag tag-count">第' + esc(row.badge) + '次</span>' +
-            (marked ? '<span class="tag tag-mark">刚学到这里</span>' : '') +
+            (marked && !IS_MOBILE_VIEW ? '<span class="tag tag-mark">刚学到这里</span>' : '') +
             (category ? '<span class="tag">' + esc(category) + '</span>' : '') +
             (entry ? '<span class="tag' + (entry.toefl ? ' tag-toefl' : entry.c6 ? ' tag-c6' : '') + '">' + examTag(entry) + '</span>' : '') +
           '</div>' +
@@ -3588,7 +3603,10 @@ function createSyncController(options = {}) {
       var wasMarked = isStudyMarked(pool, word);
       studyMark = wasMarked ? null : { date: localDate(), pool: pool, word: word };
       persistStudyUi();
-      setStudyNote(wasMarked ? '已清除位置标签：' + word : '已标记「刚学到这里」：' + word + '（只是位置标签，不影响单词状态）');
+      updateStudyMarkButtons(pool, word, !wasMarked);
+      if (!IS_MOBILE_VIEW) {
+        setStudyNote(wasMarked ? '已清除位置标签：' + word : '已标记「刚学到这里」：' + word + '（只是位置标签，不影响单词状态）');
+      }
     } else if (action === 'study-detail') {
       if (!word) return;
       var entry = wordEntry(word);
