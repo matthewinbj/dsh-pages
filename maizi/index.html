@@ -663,16 +663,17 @@ function addManualNew(learning, ratings, words, today, limit = 5, now = Date.now
   if (!isObj(learning.days[today])) learning.days[today] = { autoAssigned: false, autoCount: 0, manualCount: 0 };
   const day = learning.days[today];
   const pools = waitingPools(learning, ratings, words);
+  const allWaiting = [];
+  for (const category of CATEGORY_ORDER) {
+    for (const word of pools[category]) allWaiting.push(word);
+  }
   const added = [];
   let left = Math.max(0, int(limit, 5, 0));
-  for (const category of CATEGORY_ORDER) {
+  for (const word of shuffle(allWaiting, random)) {
     if (left <= 0) break;
-    for (const word of shuffle(pools[category], random)) {
-      if (left <= 0) break;
-      if (addNewWord(learning, today, word, now)) {
-        added.push(word);
-        left -= 1;
-      }
+    if (addNewWord(learning, today, word, now)) {
+      added.push(word);
+      left -= 1;
     }
   }
   day.manualCount = int(day.manualCount, 0, 0) + added.length;
