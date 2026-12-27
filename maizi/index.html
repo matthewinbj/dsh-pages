@@ -1696,6 +1696,7 @@ function createSyncController(options = {}) {
   var FORCE_GITHUB = typeof window !== 'undefined' && window.__MAIZI_FORCE_GITHUB__ === true;
   var IS_HTTP = typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:');
   var IS_GITHUB_PAGES = IS_HTTP && (/^(.*\.)?github\.io$/i.test(location.hostname) || FORCE_GITHUB);
+  var IS_MOBILE_VIEW = IS_GITHUB_PAGES || (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches);
   var SERVER_MODE = IS_HTTP && !IS_GITHUB_PAGES;
   var GITHUB_MODE = IS_HTTP && IS_GITHUB_PAGES && !!(window.MaiziLearning && window.MaiziSyncCore);
   var ML = window.MaiziLearning || null;
@@ -1743,7 +1744,7 @@ function createSyncController(options = {}) {
   var studyUi = readJSON(KEY_STUDY_UI, {});
   var savedTab = readJSON(KEY_TAB, {});
   var activeTab = savedTab.tab === 'hot' ? 'hot' : savedTab.tab === 'study' ? 'study' : 'words';
-  if (IS_GITHUB_PAGES) activeTab = 'study';
+  if (IS_MOBILE_VIEW) activeTab = 'study';
   var FILTER_IDS = ['all', 'unrated', 'familiar', 'know', 'sight', 'strange'];
   var views = {
     words: {
@@ -2501,6 +2502,7 @@ function createSyncController(options = {}) {
 
   function renderStudy() {
     if (GITHUB_MODE) subtitleEl.textContent = '学习页 · 手机手动同步 · 每天以凌晨 4 点为界';
+    else if (IS_MOBILE_VIEW) subtitleEl.textContent = '学习页 · 每天以凌晨 4 点为界';
     if (studyNeedsSyncEl) studyNeedsSyncEl.hidden = !(studyData && studyData.needsSync === true);
     studyCoverZhBtn.setAttribute('aria-pressed', studyCoverZh ? 'true' : 'false');
     studyCoverZhBtn.classList.toggle('on', studyCoverZh);
@@ -2961,7 +2963,7 @@ function createSyncController(options = {}) {
   }
 
   function updateTabUi() {
-    if (tabsEl) tabsEl.hidden = IS_GITHUB_PAGES;
+    if (tabsEl) tabsEl.hidden = IS_MOBILE_VIEW;
     tabWordsBtn.classList.toggle('on', activeTab === 'words');
     tabWordsBtn.setAttribute('aria-selected', String(activeTab === 'words'));
     tabStudyBtn.classList.toggle('on', activeTab === 'study');
@@ -3066,7 +3068,7 @@ function createSyncController(options = {}) {
 
   function switchTab(tab) {
     if (tab !== 'words' && tab !== 'hot' && tab !== 'study') return;
-    if (IS_GITHUB_PAGES && tab !== 'study') return;
+    if (IS_MOBILE_VIEW && tab !== 'study') return;
     if (activeTab === tab) return;
     activeTab = tab;
     writeJSON(KEY_TAB, { tab: tab });
