@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0f766e">
 <meta name="robots" content="noindex, nofollow">
 <script>
-if (/^(.*\.)?github\.io$/i.test(location.hostname) || window.__MAIZI_FORCE_GITHUB__ === true) {
+if (/^(.*\.)?github\.io$/i.test(location.hostname) || window.__MAIZI_FORCE_GITHUB__ === true || /[?&]study=1(?:&|$)/.test(location.search)) {
   document.documentElement.classList.add('maizi-mobile');
 }
 </script>
@@ -1694,9 +1694,13 @@ function createSyncController(options = {}) {
   var SEED_KEY = '__seed__';
   var HOT_DOMAINS = ['外交外事', '政治治理', '经济贸易', '科技数字', '文化教育', '安全防务', '环境能源', '社会民生', '国际多边'];
   var FORCE_GITHUB = typeof window !== 'undefined' && window.__MAIZI_FORCE_GITHUB__ === true;
+  var FORCE_STUDY = typeof location !== 'undefined' && /[?&]study=1(?:&|$)/.test(location.search || '');
   var IS_HTTP = typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:');
   var IS_GITHUB_PAGES = IS_HTTP && (/^(.*\.)?github\.io$/i.test(location.hostname) || FORCE_GITHUB);
-  var IS_MOBILE_VIEW = IS_GITHUB_PAGES || (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches);
+  var IS_MOBILE_UA = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent || '');
+  var IS_MOBILE_VIEW = FORCE_STUDY || IS_GITHUB_PAGES || IS_MOBILE_UA
+    || (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches)
+    || (typeof screen !== 'undefined' && screen.width <= 760);
   var SERVER_MODE = IS_HTTP && !IS_GITHUB_PAGES;
   var GITHUB_MODE = IS_HTTP && IS_GITHUB_PAGES && !!(window.MaiziLearning && window.MaiziSyncCore);
   var ML = window.MaiziLearning || null;
