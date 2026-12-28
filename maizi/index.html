@@ -390,6 +390,7 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
       <summary>每日数量设置</summary>
       <div class="study-settings-row">
         <label>每日新学任务上限 <input id="study-target-input" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label>每日新词总数上限 <input id="study-new-limit-input" type="number" min="0" step="1" inputmode="numeric"></label>
         <label>了解 <input id="study-quota-know" type="number" min="0" step="1" inputmode="numeric"></label>
         <label>眼熟 <input id="study-quota-sight" type="number" min="0" step="1" inputmode="numeric"></label>
         <label>陌生 <input id="study-quota-strange" type="number" min="0" step="1" inputmode="numeric"></label>
@@ -432,8 +433,10 @@ const LEARNING_OFFSETS = [0, 1, 2, 3, 5, 8]; // 第 1、2、3、4、6、9 天
 const CONFIRM_OFFSETS = [2, 5, 12]; // 自动第 9 天学会 → 第 11/14/21 天确认
 const EARLY_CONFIRM_OFFSET = 1; // 手动「已学会」→ 次日先确认一次，之后仍按 +5/+12 天
 const DEFAULT_SETTINGS = {
+  // 新学任务总上限 100；每天自动新词最多 20 个：先取了解 7、眼熟 5，用完后用陌生补齐。
   newTaskTarget: 100,
-  autoQuota: { know: 7, sight: 5, strange: 4 },
+  dailyNewLimit: 20,
+  autoQuota: { know: 7, sight: 5, strange: 20 },
 };
 
 function isObj(value) {
@@ -470,6 +473,7 @@ function normalizeSettings(raw) {
   const quota = isObj(src.autoQuota) ? src.autoQuota : {};
   return {
     newTaskTarget: int(src.newTaskTarget, DEFAULT_SETTINGS.newTaskTarget, 1),
+    dailyNewLimit: int(src.dailyNewLimit, DEFAULT_SETTINGS.dailyNewLimit, 0),
     autoQuota: {
       know: int(quota.know, DEFAULT_SETTINGS.autoQuota.know, 0),
       sight: int(quota.sight, DEFAULT_SETTINGS.autoQuota.sight, 0),
@@ -637,7 +641,8 @@ function ensureDayAssigned(learning, ratings, words, today, now = Date.now(), ra
     if (record.phase === 'learning' && record.nextDue && record.nextDue <= today) dueLearning += 1;
   }
   const target = learning.settings.newTaskTarget;
-  let slots = Math.max(0, target - dueLearning);
+  const dailyLimit = learning.settings.dailyNewLimit;
+  let slots = Math.min(Math.max(0, target - dueLearning), dailyLimit);
   const pools = waitingPools(learning, ratings, words);
   const added = [];
   for (const category of CATEGORY_ORDER) {
@@ -2515,6 +2520,7 @@ function createSyncController(options = {}) {
     if (!settings) return;
     var quota = settings.autoQuota || {};
     if (document.activeElement !== studyTargetInput) studyTargetInput.value = String(settings.newTaskTarget);
+    if (document.activeElement !== studyNewLimitInput) studyNewLimitInput.value = String(settings.dailyNewLimit == null ? 20 : settings.dailyNewLimit);
     if (document.activeElement !== studyQuotaKnowInput) studyQuotaKnowInput.value = String(quota.know == null ? 0 : quota.know);
     if (document.activeElement !== studyQuotaSightInput) studyQuotaSightInput.value = String(quota.sight == null ? 0 : quota.sight);
     if (document.activeElement !== studyQuotaStrangeInput) studyQuotaStrangeInput.value = String(quota.strange == null ? 0 : quota.strange);
@@ -2746,15 +2752,17 @@ function createSyncController(options = {}) {
 
   function handleStudySettings() {
     var target = Number(studyTargetInput.value);
+    var limit = Number(studyNewLimitInput.value);
     var know = Number(studyQuotaKnowInput.value);
     var sight = Number(studyQuotaSightInput.value);
     var strange = Number(studyQuotaStrangeInput.value);
-    if (![target, know, sight, strange].every(function (n) { return Number.isFinite(n) && n >= 0 && Math.floor(n) === n; }) || target < 1) {
+    if (![target, limit, know, sight, strange].every(function (n) { return Number.isFinite(n) && n >= 0 && Math.floor(n) === n; }) || target < 1) {
       setStudyNote('设置无效：请输入非负整数，任务上限至少为 1');
       return;
     }
     var settings = {
       newTaskTarget: target,
+      dailyNewLimit: limit,
       autoQuota: { know: know, sight: sight, strange: strange }
     };
     if (GITHUB_MODE && ML && learningState) {
@@ -2900,6 +2908,7 @@ function createSyncController(options = {}) {
   var studyCoverZhBtn = document.getElementById('study-cover-zh');
   var studyCoverEnBtn = document.getElementById('study-cover-en');
   var studyTargetInput = document.getElementById('study-target-input');
+  var studyNewLimitInput = document.getElementById('study-new-limit-input');
   var studyQuotaKnowInput = document.getElementById('study-quota-know');
   var studyQuotaSightInput = document.getElementById('study-quota-sight');
   var studyQuotaStrangeInput = document.getElementById('study-quota-strange');
