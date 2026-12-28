@@ -893,17 +893,19 @@ function buildView(learning, ratings, words, today) {
     if (level === 'know') return 2;
     return 3;
   };
+  // 2026-12-28 用户定：新学池先显示「新的」（出现次数少的在前，第 1 次最前），
+  // 再显示「不熟的」（陌生 > 眼熟 > 了解）；同级仍保留六级优先与当天打散。
   newWords.sort((a, b) => {
-    const ea = examRank(a);
-    const eb = examRank(b);
-    if (ea !== eb) return ea - eb;
+    const ra = learning.words[a];
+    const rb = learning.words[b];
+    if (ra.seen !== rb.seen) return ra.seen - rb.seen;
     const ca = categoryRank(a);
     const cb = categoryRank(b);
     if (ca !== cb) return ca - cb;
-    const ra = learning.words[a];
-    const rb = learning.words[b];
+    const ea = examRank(a);
+    const eb = examRank(b);
+    if (ea !== eb) return ea - eb;
     if (ra.nextDue !== rb.nextDue) return ra.nextDue < rb.nextDue ? -1 : 1;
-    if ((ra.seen === 0) !== (rb.seen === 0)) return ra.seen === 0 ? -1 : 1;
     const ha = dayOrder(a, today);
     const hb = dayOrder(b, today);
     if (ha !== hb) return ha - hb;
@@ -2476,12 +2478,13 @@ function createSyncController(options = {}) {
     return !!(studyMark && studyMark.date === localDate() && studyMark.pool === pool && studyMark.word === word);
   }
 
-  function updateStudyMarkButtons(pool, word, marked) {
+  // 2026-12-28 用户定：位置标签同时只能有一个，以最后点的为准（刷新全部「学到这」按钮）。
+  function updateStudyMarkButtons() {
     var buttons = studyViewEl.querySelectorAll('[data-action="study-mark"]');
-    var key = esc(word);
     for (var i = 0; i < buttons.length; i += 1) {
       var button = buttons[i];
-      if (button.getAttribute('data-pool') !== pool || button.getAttribute('data-word') !== key) continue;
+      var pool = button.getAttribute('data-pool') === 'confirm' ? 'confirm' : 'learning';
+      var marked = isStudyMarked(pool, button.getAttribute('data-word'));
       button.classList.toggle('on', marked);
       button.textContent = marked ? '已标记' : '学到这';
       button.setAttribute('aria-pressed', marked ? 'true' : 'false');
@@ -2554,9 +2557,9 @@ function createSyncController(options = {}) {
         '<span class="ov-item">已彻底学会 <strong>' + (o.graduated || 0) + '</strong></span>' +
       '</div>' +
       '<div class="ov-row">' +
-        '<span class="ov-today' + (over ? ' over' : '') + '">今日新学任务 <strong>' + view.todayNewTasks + '</strong> / ' + target +
+        '<span class="ov-today' + (over ? ' over' : '') + '">今日新学任务剩余 <strong>' + view.todayNewTasks + '</strong> / ' + target +
           (over ? ' <span class="over-text">已超上限，今日自动新词已停</span>' : '') + '</span>' +
-        '<span class="ov-today">今日复习任务 <strong>' + view.todayReviewTasks + '</strong></span>' +
+        '<span class="ov-today">今日复习任务剩余 <strong>' + view.todayReviewTasks + '</strong></span>' +
         '<span class="ov-today">今日新词 <strong>' + addedToday + '</strong></span>' +
       '</div>';
   }
@@ -2621,8 +2624,8 @@ function createSyncController(options = {}) {
     }
     var view = studyData;
     studyOverviewEl.innerHTML = studyOverviewHtml(view);
-    studyNewSummaryEl.textContent = '在学 ' + view.overview.learning + ' 个 · 今日新学任务 ' + view.todayNewTasks + ' 个';
-    studyReviewSummaryEl.textContent = '待确认 ' + view.overview.review + ' 个 · 今日复习任务 ' + view.todayReviewTasks + ' 个';
+    studyNewSummaryEl.textContent = '在学 ' + view.overview.learning + ' 个 · 今日新学任务剩余 ' + view.todayNewTasks + ' 个';
+    studyReviewSummaryEl.textContent = '待确认 ' + view.overview.review + ' 个 · 今日复习任务剩余 ' + view.todayReviewTasks + ' 个';
     studyNewDoneBtn.disabled = view.todayNewTasks === 0;
     studyReviewDoneBtn.disabled = view.todayReviewTasks === 0;
     studyAddBtn.disabled = !view.canAddNew || view.needsSync === true;
@@ -3700,7 +3703,7 @@ function createSyncController(options = {}) {
       var wasMarked = isStudyMarked(pool, word);
       studyMark = wasMarked ? null : { date: localDate(), pool: pool, word: word };
       persistStudyUi();
-      updateStudyMarkButtons(pool, word, !wasMarked);
+      updateStudyMarkButtons();
       if (!IS_MOBILE_VIEW) {
         setStudyNote(wasMarked ? '已清除位置标签：' + word : '已标记「刚学到这里」：' + word + '（只是位置标签，不影响单词状态）');
       }
