@@ -2557,9 +2557,8 @@ function createSyncController(options = {}) {
         '<span class="ov-item">已彻底学会 <strong>' + (o.graduated || 0) + '</strong></span>' +
       '</div>' +
       '<div class="ov-row">' +
-        '<span class="ov-today' + (over ? ' over' : '') + '">今日新学任务剩余 <strong>' + view.todayNewTasks + '</strong> / ' + target +
+        '<span class="ov-today' + (over ? ' over' : '') + '">今日剩余：新学任务 <strong>' + view.todayNewTasks + '</strong>/' + target + '，复习任务 <strong>' + view.todayReviewTasks + '</strong>' +
           (over ? ' <span class="over-text">已超上限，今日自动新词已停</span>' : '') + '</span>' +
-        '<span class="ov-today">今日复习任务剩余 <strong>' + view.todayReviewTasks + '</strong></span>' +
         '<span class="ov-today">今日新词 <strong>' + addedToday + '</strong></span>' +
       '</div>';
   }
