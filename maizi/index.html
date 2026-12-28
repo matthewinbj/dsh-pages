@@ -641,7 +641,8 @@ function addNewWord(learning, today, word, now) {
 
 /**
  * 今日首次打开学习页时生成自动新词（每天只自动加一次）。
- * 规则：今日新学任务 >= 目标后不再加；否则按 了解→眼熟→陌生 的配额补。
+ * 规则：今日新学任务 >= 目标后不再加；否则按 了解→眼熟→陌生 的配额补；
+ * 并且优先四级词（待学池里的四级词用完才用六级词）。
  */
 function ensureDayAssigned(learning, ratings, words, today, now = Date.now(), random = Math.random) {
   if (!isObj(learning.days[today])) learning.days[today] = { autoAssigned: false, autoCount: 0, manualCount: 0 };
@@ -656,17 +657,47 @@ function ensureDayAssigned(learning, ratings, words, today, now = Date.now(), ra
   const dailyLimit = learning.settings.dailyNewLimit;
   let slots = Math.min(Math.max(0, target - dueLearning), dailyLimit);
   const pools = waitingPools(learning, ratings, words);
-  const added = [];
+  const rankByWord = new Map();
+  for (const entry of words) {
+    const word = entry && entry.w;
+    if (!word || rankByWord.has(word)) continue;
+    rankByWord.set(word, entry.toefl ? 2 : entry.c6 ? 1 : 0);
+  }
+  const pools4 = { know: [], sight: [], strange: [] };
+  const pools6 = { know: [], sight: [], strange: [] };
   for (const category of CATEGORY_ORDER) {
-    if (slots <= 0) break;
-    const quota = learning.settings.autoQuota[category] || 0;
-    const pool = shuffle(pools[category], random);
-    const take = Math.min(quota, slots, pool.length);
-    for (let i = 0; i < take; i += 1) {
-      const word = pool[i];
-      if (addNewWord(learning, today, word, now)) added.push(word);
+    for (const word of pools[category]) {
+      const targetPool = rankByWord.get(word) === 1 ? pools6 : pools4;
+      targetPool[category].push(word);
     }
-    slots -= take;
+  }
+  const added = [];
+  const takeFrom = (pool, limit) => {
+    if (limit <= 0 || slots <= 0) return;
+    const list = shuffle(pool, random);
+    let taken = 0;
+    for (const word of list) {
+      if (taken >= limit || slots <= 0) break;
+      if (addNewWord(learning, today, word, now)) {
+        added.push(word);
+        taken += 1;
+        slots -= 1;
+      }
+    }
+  };
+  const assignFrom = (poolsSet) => {
+    // 按 了解→眼熟→陌生 配额取；配额用完后的剩余名额留给陌生补齐（strange 配额本身是 20）。
+    for (const category of CATEGORY_ORDER) {
+      if (slots <= 0) break;
+      const quota = learning.settings.autoQuota[category] || 0;
+      takeFrom(poolsSet[category], quota);
+    }
+  };
+  // 四级优先：待学池里还有四级词（哪怕只是配额没排到）就不碰六级。
+  assignFrom(pools4);
+  const c4Left = CATEGORY_ORDER.some((category) => pools4[category].some((word) => !learning.words[word]));
+  if (!c4Left && slots > 0) {
+    assignFrom(pools6);
   }
   day.autoAssigned = true;
   day.autoCount = added.length;
