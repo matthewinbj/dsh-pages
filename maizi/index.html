@@ -937,7 +937,11 @@ function buildView(learning, ratings, words, today) {
   });
   const day = learning.days[today] || { autoAssigned: false, autoCount: 0, manualCount: 0 };
   const hardWords = Object.keys(learning.words)
-    .filter((word) => entryByWord.has(word) && learning.words[word].hard === true)
+    .filter((word) => {
+      const record = learning.words[word];
+      // 难词池只收还在新学池（learning 阶段）的难词；进入复习/已彻底学会后不再显示。
+      return entryByWord.has(word) && record.hard === true && record.phase === 'learning';
+    })
     .sort((a, b) => {
       const ha = learning.words[a].hardAt || 0;
       const hb = learning.words[b].hardAt || 0;
@@ -2635,7 +2639,7 @@ function createSyncController(options = {}) {
     if (studyHardListEl) {
       studyHardListEl.innerHTML = view.hardList && view.hardList.length
         ? view.hardList.map(function (row) { return studyRowHtml(row, 'hard'); }).join('')
-        : '<div class="study-empty">还没有标记「难」的单词；点单词右侧的「难」按钮加入</div>';
+        : '<div class="study-empty">新学池里还没有标记「难」的单词；点单词右侧的「难」按钮加入</div>';
     }
     studySavedEl.textContent = studyNote || (studyError
       ? '刷新失败：' + studyError
