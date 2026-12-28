@@ -969,6 +969,21 @@ function buildView(learning, ratings, words, today) {
     };
   });
   const day = learning.days[today] || { autoAssigned: false, autoCount: 0, manualCount: 0 };
+  // 2026-12-28 用户要能看到「当天实际新学/复习了多少」：按 lastDoneDate 统计今天在两个孩子池里完成的词。
+  // 新学池打卡（learning 阶段，未因忘记重来清零）以及今天进入确认期（learnedAt=today）的算新学；确认期复习/毕业算复习。
+  let todayNewDoneCount = 0;
+  let todayReviewDoneCount = 0;
+  for (const record of Object.values(learning.words)) {
+    if (!record || record.lastDoneDate !== today) continue;
+    if (record.phase === 'learning') {
+      if (record.seen === 0) todayReviewDoneCount += 1;
+      else todayNewDoneCount += 1;
+    } else if (record.phase === 'confirm' && record.learnedAt === today) {
+      todayNewDoneCount += 1;
+    } else {
+      todayReviewDoneCount += 1;
+    }
+  }
   const hardWords = Object.keys(learning.words)
     .filter((word) => {
       const record = learning.words[word];
@@ -991,6 +1006,8 @@ function buildView(learning, ratings, words, today) {
     hardCount: hardWords.length,
     todayNewTasks: newWords.length,
     todayReviewTasks: reviewWords.length,
+    todayNewDoneCount,
+    todayReviewDoneCount,
     needsSync: day.autoAssigned !== true,
     todayNewDone: newWords.length === 0 && !!day.autoAssigned,
     todayReviewDone: reviewWords.length === 0,
@@ -2588,6 +2605,7 @@ function createSyncController(options = {}) {
         '<span class="ov-item">已彻底学会 <strong>' + (o.graduated || 0) + '</strong></span>' +
       '</div>' +
       '<div class="ov-row">' +
+        '<span class="ov-today">今日已完成：新学 <strong>' + (view.todayNewDoneCount || 0) + '</strong>，复习 <strong>' + (view.todayReviewDoneCount || 0) + '</strong></span>' +
         '<span class="ov-today' + (over ? ' over' : '') + '">今日剩余：新学任务 <strong>' + view.todayNewTasks + '</strong>/' + target + '，复习任务 <strong>' + view.todayReviewTasks + '</strong>' +
           (over ? ' <span class="over-text">已超上限，今日自动新词已停</span>' : '') + '</span>' +
         '<span class="ov-today">今日新词 <strong>' + addedToday + '</strong></span>' +
