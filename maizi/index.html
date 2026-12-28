@@ -218,6 +218,10 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
 .study-mark:hover{border-style:solid;background:var(--brand-weak);color:var(--brand)}
 .study-mark.on{border-style:solid;border-color:var(--brand-solid);background:var(--brand-solid);color:var(--on-brand)}
 .study-mark.on:hover{border-color:var(--brand-solid);background:var(--brand);color:var(--on-brand)}
+.study-hard{border-style:dashed;border-color:var(--amber-bd);background:var(--panel);color:var(--amber)}
+.study-hard:hover{border-style:solid;background:var(--amber-bg);color:var(--amber)}
+.study-hard.on{border-style:solid;border-color:var(--amber-bd);background:var(--amber-bg);color:var(--amber)}
+.tag-hard{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-bd)}
 .tag-mark{color:var(--brand);background:var(--brand-weak);border-color:var(--brand);font-weight:700}
 .study-empty{padding:24px 14px;text-align:center;font-size:12.5px;color:var(--muted)}
 .cover-zh .mean-col{visibility:hidden}
@@ -411,7 +415,13 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
       </div>
       <div id="study-review-list" class="study-list"></div>
     </section>
-    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天全部学完」会给池子里所有词打卡并推进下一次复习。只学了一部分时，点每个词右侧的「学到这」贴个位置标签（只告诉你刚才学到哪，不改单词状态）；「已学会」是提前进入确认期（次日先确认一次）；确认期的「忘记重来」会退回第1次重新走。每行显示它当前是第几次出现。</p>
+    <section class="study-pool" aria-label="难词池">
+      <div class="study-pool-head">
+        <div class="study-pool-title"><strong>难词池</strong><span id="study-hard-summary" class="study-pool-summary"></span></div>
+      </div>
+      <div id="study-hard-list" class="study-list"></div>
+    </section>
+    <p class="study-note">打开本页只生成当天列表；新学池/复习池各自的「今天全部学完」会给池子里所有词打卡并推进下一次复习。只学了一部分时，点每个词右侧的「学到这」贴个位置标签（只告诉你刚才学到哪，不改单词状态）；「已学会」是提前进入确认期（次日先确认一次）；确认期的「忘记重来」会退回第1次重新走。每行显示它当前是第几次出现。点单词右侧的「难」会把它加入下方难词池（只做重点复习标记，不影响学习/复习进度）；学完后可在难词池重点看，再点一次「难」取消。</p>
   </section>
 
   <footer class="foot">
@@ -495,6 +505,8 @@ function normalizeRecord(raw) {
     nextDue: dateText(raw.nextDue),
     lastDoneDate: dateText(raw.lastDoneDate),
     updated: int(raw.updated, 0, 0),
+    hard: raw.hard === true,
+    hardAt: int(raw.hardAt, 0, 0),
   };
   if (phase === 'graduated') {
     record.nextDue = null;
@@ -793,6 +805,16 @@ function applyAction(learning, today, word, action, now = Date.now()) {
   return { ok: false, error: '不支持的操作' };
 }
 
+/** 学习页「难」按钮：只做重点复习标记，不改艾宾浩斯排期；再点一次取消。 */
+function toggleHard(learning, word, now = Date.now()) {
+  const record = learning.words[word];
+  if (!record) return { ok: false, error: '这个词还没有学习记录' };
+  record.hard = !record.hard;
+  record.hardAt = record.hard ? now : 0;
+  record.updated = now;
+  return { ok: true, hard: record.hard };
+}
+
 function overview(learning, ratings, words) {
   const result = {
     total: 0,
@@ -896,25 +918,40 @@ function buildView(learning, ratings, words, today) {
   const makeRows = (list, type) => list.map((word) => {
     const record = learning.words[word];
     const level = ratings[word] || '';
+    let action = '';
+    if (type === 'new') {
+      action = record.phase === 'learning' && record.seen < 5 && record.seen + 1 <= 5 ? 'learned' : '';
+    } else if (type === 'review') {
+      action = 'forgot';
+    }
     return {
       w: word,
       badge: record.seen + 1,
       category: level,
       phase: record.phase,
       type,
-      action: type === 'new'
-        ? (record.phase === 'learning' && record.seen < 5 && record.seen + 1 <= 5 ? 'learned' : '')
-        : 'forgot',
+      action,
+      hard: record.hard === true,
       due: record.nextDue,
     };
   });
   const day = learning.days[today] || { autoAssigned: false, autoCount: 0, manualCount: 0 };
+  const hardWords = Object.keys(learning.words)
+    .filter((word) => entryByWord.has(word) && learning.words[word].hard === true)
+    .sort((a, b) => {
+      const ha = learning.words[a].hardAt || 0;
+      const hb = learning.words[b].hardAt || 0;
+      if (ha !== hb) return hb - ha;
+      return byOrder(a, b);
+    });
   return {
     today,
     settings: learning.settings,
     overview: stats,
     newList: makeRows(newWords, 'new'),
     reviewList: makeRows(reviewWords, 'review'),
+    hardList: makeRows(hardWords, 'hard'),
+    hardCount: hardWords.length,
     todayNewTasks: newWords.length,
     todayReviewTasks: reviewWords.length,
     needsSync: day.autoAssigned !== true,
@@ -935,7 +972,7 @@ function applyLearningSettings(learning, raw, now = Date.now()) {
   return learning.settings;
 }
 
-  return { CATEGORY_ORDER, CATEGORY_LABEL, LEARNING_OFFSETS, CONFIRM_OFFSETS, DEFAULT_SETTINGS, localDate, addDays, normalizeLearning, waitingPools, ensureDayAssigned, addManualNew, completePool, applyAction, overview, dueLearning, dueReview, buildView, applyLearningSettings };
+  return { CATEGORY_ORDER, CATEGORY_LABEL, LEARNING_OFFSETS, CONFIRM_OFFSETS, DEFAULT_SETTINGS, localDate, addDays, normalizeLearning, waitingPools, ensureDayAssigned, addManualNew, completePool, applyAction, overview, dueLearning, dueReview, buildView, applyLearningSettings, toggleHard };
 })();
 </script>
 <script>window.MaiziSyncCore = (function () {
@@ -2457,13 +2494,16 @@ function createSyncController(options = {}) {
     var phon = entry && entry.p ? String(entry.p).split(/[;；]/)[0].trim() : '';
     var category = LEVEL_LABEL[row.category] || '';
     var expanded = !!studyDetailState.expanded[word];
-    var marked = isStudyMarked(pool, word);
+    var isHardPool = pool === 'hard';
+    var marked = isHardPool ? false : isStudyMarked(pool, word);
     var actionHtml = '';
     if (row.action === 'learned') {
       actionHtml = '<button type="button" class="study-act study-learn" data-action="study-learned" data-word="' + key + '" title="提前标记为已学会，次日先确认一次（之后 +5/+12 天）">已学会</button>';
     } else if (row.action === 'forgot') {
       actionHtml = '<button type="button" class="study-act study-forgot" data-action="study-forgot" data-word="' + key + '" title="退回第 1 次，重新走学习流程">忘记重来</button>';
     }
+    var hardOn = row.hard === true;
+    var hardHtml = '<button type="button" class="study-act study-hard' + (hardOn ? ' on' : '') + '" data-action="study-hard" data-word="' + key + '" aria-pressed="' + (hardOn ? 'true' : 'false') + '" title="' + (hardOn ? '取消「难」标记' : '标记为「难」，学完后可在难词池重点看（不影响学习进度）') + '">难</button>';
     var markHtml = '<button type="button" class="study-act study-mark' + (marked ? ' on' : '') + '" data-action="study-mark" data-pool="' + esc(pool) + '" data-word="' + key + '" aria-pressed="' + (marked ? 'true' : 'false') + '" title="' + (marked ? '再点清除位置标签（不影响单词状态）' : '点一下贴个位置标签「刚学到这里」（只标记位置，不影响单词状态）') + '">' + (marked ? '已标记' : '学到这') + '</button>';
     var detailHtml = entry
       ? '<div class="detail-col"><button type="button" class="mean-detail' + (expanded ? ' on' : '') +
@@ -2480,6 +2520,7 @@ function createSyncController(options = {}) {
           '</div>' +
           '<div class="word-meta">' +
             '<span class="tag tag-count">第' + esc(row.badge) + '次</span>' +
+            (hardOn ? '<span class="tag tag-hard">难</span>' : '') +
             (marked && !IS_MOBILE_VIEW ? '<span class="tag tag-mark">刚学到这里</span>' : '') +
             (category ? '<span class="tag">' + esc(category) + '</span>' : '') +
             (entry ? '<span class="tag' + (entry.toefl ? ' tag-toefl' : entry.c6 ? ' tag-c6' : '') + '">' + examTag(entry) + '</span>' : '') +
@@ -2487,7 +2528,7 @@ function createSyncController(options = {}) {
         '</div>' +
         '<div class="mean-col"><div class="study-meaning">' + (entry ? esc(briefMeaning(entry)) : '') + '</div></div>' +
         detailHtml +
-        '<div class="rating-col study-actions">' + actionHtml + markHtml + '</div>' +
+        '<div class="rating-col study-actions">' + (isHardPool ? hardHtml : actionHtml + hardHtml + markHtml) + '</div>' +
       '</div>' +
       (expanded && entry ? detailHtmlContent(entry) : '') +
     '</article>';
@@ -2540,6 +2581,8 @@ function createSyncController(options = {}) {
       studyOverviewEl.innerHTML = '<div class="ov-row">学习页需要通过本机网页服务读取</div>';
       studyNewListEl.innerHTML = '<div class="study-empty">请从本机服务 http://127.0.0.1:8765/ 打开</div>';
       studyReviewListEl.innerHTML = '';
+      if (studyHardListEl) studyHardListEl.innerHTML = '';
+      if (studyHardSummaryEl) studyHardSummaryEl.textContent = '';
       studyNewSummaryEl.textContent = '';
       studyReviewSummaryEl.textContent = '';
       studyNewDoneBtn.disabled = true;
@@ -2559,6 +2602,8 @@ function createSyncController(options = {}) {
         studyOverviewEl.innerHTML = '<div class="ov-row">正在生成今日学习列表…</div>';
         studyNewListEl.innerHTML = '<div class="study-empty">正在读取…</div>';
         studyReviewListEl.innerHTML = '';
+        if (studyHardListEl) studyHardListEl.innerHTML = '';
+        if (studyHardSummaryEl) studyHardSummaryEl.textContent = '';
       }
       studyNewSummaryEl.textContent = '';
       studyReviewSummaryEl.textContent = '';
@@ -2586,6 +2631,12 @@ function createSyncController(options = {}) {
     studyReviewListEl.innerHTML = view.reviewList.length
       ? view.reviewList.map(function (row) { return studyRowHtml(row, 'confirm'); }).join('')
       : '<div class="study-empty">今天没有到期的复习词</div>';
+    if (studyHardSummaryEl) studyHardSummaryEl.textContent = '共 ' + (view.hardCount || 0) + ' 个';
+    if (studyHardListEl) {
+      studyHardListEl.innerHTML = view.hardList && view.hardList.length
+        ? view.hardList.map(function (row) { return studyRowHtml(row, 'hard'); }).join('')
+        : '<div class="study-empty">还没有标记「难」的单词；点单词右侧的「难」按钮加入</div>';
+    }
     studySavedEl.textContent = studyNote || (studyError
       ? '刷新失败：' + studyError
       : (view.needsSync ? '今日任务还没生成：请先点右上角「同步」' : ''));
@@ -2697,6 +2748,36 @@ function createSyncController(options = {}) {
         if (data.view) studyData = data.view;
         studyCanUndo = data.canUndo === true;
         setStudyNote(studyActionNote(action, word));
+      })
+      .catch(function (err) {
+        setStudyNote('操作失败：' + ((err && err.message) || '未知错误'));
+      });
+  }
+
+  function handleStudyHard(word) {
+    if (!word) return;
+    if (GITHUB_MODE && ML && learningState) {
+      var hardSnapshot = JSON.stringify(learningState);
+      var localHard = ML.toggleHard(learningState, word, Date.now());
+      if (!localHard.ok) {
+        setStudyNote('操作失败：' + (localHard.error || '未知错误'));
+        return;
+      }
+      pushStudyUndoSnapshot(hardSnapshot);
+      persistLearningState();
+      studyData = localStudyView();
+      setStudyNote(localHard.hard
+        ? '已标记「难」：' + word + '（可在难词池重点看）'
+        : '已取消「难」：' + word);
+      return;
+    }
+    studyPost('api/study/hard', { word: word })
+      .then(function (data) {
+        if (data.view) studyData = data.view;
+        studyCanUndo = data.canUndo === true;
+        setStudyNote(data.hard
+          ? '已标记「难」：' + word + '（可在难词池重点看）'
+          : '已取消「难」：' + word);
       })
       .catch(function (err) {
         setStudyNote('操作失败：' + ((err && err.message) || '未知错误'));
@@ -2897,6 +2978,8 @@ function createSyncController(options = {}) {
   var studyNeedsSyncEl = document.getElementById('study-needs-sync');
   var studyNewListEl = document.getElementById('study-new-list');
   var studyReviewListEl = document.getElementById('study-review-list');
+  var studyHardListEl = document.getElementById('study-hard-list');
+  var studyHardSummaryEl = document.getElementById('study-hard-summary');
   var studyNewSummaryEl = document.getElementById('study-new-summary');
   var studyReviewSummaryEl = document.getElementById('study-review-summary');
   var studyNewDoneBtn = document.getElementById('study-new-done');
@@ -3606,6 +3689,8 @@ function createSyncController(options = {}) {
       handleStudyAction(word, 'learned');
     } else if (action === 'study-forgot') {
       handleStudyAction(word, 'forgot');
+    } else if (action === 'study-hard') {
+      handleStudyHard(word);
     } else if (action === 'study-mark') {
       if (!word) return;
       var pool = el.getAttribute('data-pool') === 'confirm' ? 'confirm' : 'learning';
