@@ -1008,6 +1008,8 @@ function buildView(learning, ratings, words, today) {
     todayReviewTasks: reviewWords.length,
     todayNewDoneCount,
     todayReviewDoneCount,
+    todayNewTotal: todayNewDoneCount + newWords.length,
+    todayReviewTotal: todayReviewDoneCount + reviewWords.length,
     needsSync: day.autoAssigned !== true,
     todayNewDone: newWords.length === 0 && !!day.autoAssigned,
     todayReviewDone: reviewWords.length === 0,
@@ -2606,7 +2608,7 @@ function createSyncController(options = {}) {
       '</div>' +
       '<div class="ov-row">' +
         '<span class="ov-today">今日已完成：新学 <strong>' + (view.todayNewDoneCount || 0) + '</strong>，复习 <strong>' + (view.todayReviewDoneCount || 0) + '</strong></span>' +
-        '<span class="ov-today' + (over ? ' over' : '') + '">今日剩余：新学任务 <strong>' + view.todayNewTasks + '</strong>/' + target + '，复习任务 <strong>' + view.todayReviewTasks + '</strong>' +
+        '<span class="ov-today' + (over ? ' over' : '') + '">今日剩余：新学任务 <strong>' + view.todayNewTasks + '</strong>/' + (view.todayNewTotal == null ? target : view.todayNewTotal) + '，复习任务 <strong>' + view.todayReviewTasks + '</strong>/' + (view.todayReviewTotal == null ? 0 : view.todayReviewTotal) +
           (over ? ' <span class="over-text">已超上限，今日自动新词已停</span>' : '') + '</span>' +
         '<span class="ov-today">今日新词 <strong>' + addedToday + '</strong></span>' +
       '</div>';
