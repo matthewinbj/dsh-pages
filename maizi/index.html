@@ -3248,7 +3248,8 @@ function createSyncController(options = {}) {
     }
     ensureBackfill();
     if (tab === 'words') applyFirstDetail();
-    if (tab === 'hot' && !hotLoaded && !hotLoading) loadHotwords();
+    // 每次切到热词页签都重新拉取，保证 04-词汇本.md 新增 R 词条后切页签即可看到（2026-12-29 修复）
+    if (tab === 'hot' && !hotLoading) loadHotwords();
     else render();
   }
 
