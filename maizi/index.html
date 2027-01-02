@@ -383,8 +383,6 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
     <div id="study-needs-sync" class="study-needs-sync" hidden>今天的任务还没生成：请点右上角「同步」，生成今天的新词。</div>
     <div id="study-overview" class="study-overview" aria-label="总体情况"></div>
     <div class="study-toolbar">
-      <button type="button" id="study-cover-zh" class="tool-btn" aria-pressed="false" title="遮住简要中文释义，只看英文回忆；详细解释仍显示中文">遮中文</button>
-      <button type="button" id="study-cover-en" class="tool-btn" aria-pressed="false" title="遮住英文单词，只看中文回忆；详细解释仍显示英文">遮英文</button>
       <button type="button" id="study-add-btn" class="tool-btn">新增5个生词</button>
       <span id="study-pool-left" class="study-pool-left"></span>
       <span id="study-saved" class="saved" role="status" aria-live="polite"></span>
@@ -401,23 +399,29 @@ h1{margin:0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:.01em}
         <button type="button" id="study-settings-save" class="tool-btn">保存设置</button>
       </div>
     </details>
-    <section class="study-pool" aria-label="新学池">
+    <section class="study-pool" data-pool="new" aria-label="新学池">
       <div class="study-pool-head">
         <div class="study-pool-title"><strong>新学池</strong><span id="study-new-summary" class="study-pool-summary"></span></div>
+        <button type="button" class="tool-btn pool-cover-zh" data-pool="new" aria-pressed="false" title="遮住本池简要中文释义，只看英文回忆">遮中文</button>
+        <button type="button" class="tool-btn pool-cover-en" data-pool="new" aria-pressed="false" title="遮住本池英文单词，只看中文回忆">遮英文</button>
         <button type="button" id="study-new-done" class="tool-btn study-done-btn" title="给新学池所有词打卡">今天全部学完</button>
       </div>
       <div id="study-new-list" class="study-list"></div>
     </section>
-    <section class="study-pool" aria-label="复习池">
+    <section class="study-pool" data-pool="review" aria-label="复习池">
       <div class="study-pool-head">
         <div class="study-pool-title"><strong>复习池</strong><span id="study-review-summary" class="study-pool-summary"></span></div>
+        <button type="button" class="tool-btn pool-cover-zh" data-pool="review" aria-pressed="false" title="遮住本池简要中文释义，只看英文回忆">遮中文</button>
+        <button type="button" class="tool-btn pool-cover-en" data-pool="review" aria-pressed="false" title="遮住本池英文单词，只看中文回忆">遮英文</button>
         <button type="button" id="study-review-done" class="tool-btn study-done-btn" title="给复习池所有词打卡">今天全部学完</button>
       </div>
       <div id="study-review-list" class="study-list"></div>
     </section>
-    <section class="study-pool" aria-label="难词池">
+    <section class="study-pool" data-pool="hard" aria-label="难词池">
       <div class="study-pool-head">
         <div class="study-pool-title"><strong>难词池</strong><span id="study-hard-summary" class="study-pool-summary"></span></div>
+        <button type="button" class="tool-btn pool-cover-zh" data-pool="hard" aria-pressed="false" title="遮住本池简要中文释义，只看英文回忆">遮中文</button>
+        <button type="button" class="tool-btn pool-cover-en" data-pool="hard" aria-pressed="false" title="遮住本池英文单词，只看中文回忆">遮英文</button>
       </div>
       <div id="study-hard-list" class="study-list"></div>
     </section>
@@ -495,7 +499,7 @@ function normalizeSettings(raw) {
 function normalizeRecord(raw) {
   if (!isObj(raw)) return null;
   const phase = raw.phase;
-  if (phase !== 'learning' && phase !== 'confirm' && phase !== 'graduated') return null;
+  if (phase !== 'learning' && phase !== 'confirm' && phase !== 'graduated' && phase !== 'removed') return null;
   const record = {
     phase,
     seen: Math.max(0, int(raw.seen, 0, 0)),
@@ -508,7 +512,7 @@ function normalizeRecord(raw) {
     hard: raw.hard === true,
     hardAt: int(raw.hardAt, 0, 0),
   };
-  if (phase === 'graduated') {
+  if (phase === 'graduated' || phase === 'removed') {
     record.nextDue = null;
   } else if (!record.nextDue) {
     return null;
@@ -647,6 +651,29 @@ function addNewWord(learning, today, word, now) {
 function ensureDayAssigned(learning, ratings, words, today, now = Date.now(), random = Math.random) {
   if (!isObj(learning.days[today])) learning.days[today] = { autoAssigned: false, autoCount: 0, manualCount: 0 };
   const day = learning.days[today];
+  // 规则（2027-01-01 用户定，长期生效）：昨天的单词没背（前批未清完）→ 今天不推新词，
+  // 沿用前批存货清完为止；若今天已被旧版本推过新词，把还没碰过的收回。
+  let carryover = 0;
+  for (const record of Object.values(learning.words)) {
+    if (record.phase === 'learning' && !record.learnedAt && record.cycleStart && record.cycleStart < today) carryover += 1;
+  }
+  if (carryover > 0) {
+    const removed = [];
+    for (const word of (day.autoWords || [])) {
+      const record = learning.words[word];
+      if (record && !record.learnedAt && !record.seen) {
+        delete learning.words[word];
+        removed.push(word);
+      }
+    }
+    day.autoAssigned = true;
+    day.autoCount = 0;
+    day.autoWords = [];
+    day.suppressedByCarryover = true;
+    day.carryoverCount = carryover;
+    if (removed.length) day.suppressedRemoved = removed;
+    return { added: [], assigned: false, suppressed: true, carryover, removed };
+  }
   if (day.autoAssigned) return { added: [], assigned: false };
 
   let dueLearning = 0;
@@ -1898,8 +1925,17 @@ function createSyncController(options = {}) {
   var studyCanUndo = false;
   var studyUndoStack = [];
   var STUDY_UNDO_LIMIT = 20;
-  var studyCoverZh = studyUi.coverZh === true;
-  var studyCoverEn = studyUi.coverEn === true;
+  var studyCoverPools = ['new', 'review', 'hard'];
+  var studyCover = (function () {
+    var legacy = { zh: studyUi.coverZh === true, en: studyUi.coverEn === true };
+    var seed = studyUi.cover && typeof studyUi.cover === 'object' ? studyUi.cover : null;
+    var out = {};
+    studyCoverPools.forEach(function (p) {
+      var s = (seed && seed[p]) || legacy;
+      out[p] = { zh: s.zh === true, en: s.en === true };
+    });
+    return out;
+  })();
   var studySettingsOpen = false;
   var WORD_MAP = null;
   var studyDetailState = { expanded: Object.create(null), detailsError: null };
@@ -2521,7 +2557,7 @@ function createSyncController(options = {}) {
   }
 
   function persistStudyUi() {
-    writeJSON(KEY_STUDY_UI, { coverZh: studyCoverZh === true, coverEn: studyCoverEn === true, mark: studyMark });
+    writeJSON(KEY_STUDY_UI, { cover: studyCover, mark: studyMark });
   }
 
   function isStudyMarked(pool, word) {
@@ -2628,12 +2664,15 @@ function createSyncController(options = {}) {
     if (GITHUB_MODE) subtitleEl.textContent = '学习页 · 手机手动同步 · 每天以凌晨 4 点为界';
     else if (IS_MOBILE_VIEW) subtitleEl.textContent = '学习页 · 每天以凌晨 4 点为界';
     if (studyNeedsSyncEl) studyNeedsSyncEl.hidden = !(studyData && studyData.needsSync === true);
-    studyCoverZhBtn.setAttribute('aria-pressed', studyCoverZh ? 'true' : 'false');
-    studyCoverZhBtn.classList.toggle('on', studyCoverZh);
-    studyCoverEnBtn.setAttribute('aria-pressed', studyCoverEn ? 'true' : 'false');
-    studyCoverEnBtn.classList.toggle('on', studyCoverEn);
-    studyViewEl.classList.toggle('cover-zh', studyCoverZh);
-    studyViewEl.classList.toggle('cover-en', studyCoverEn);
+    studyCoverPools.forEach(function (pool) {
+      var on = studyCover[pool] || { zh: false, en: false };
+      var zhBtn = studyViewEl.querySelector('.pool-cover-zh[data-pool="' + pool + '"]');
+      var enBtn = studyViewEl.querySelector('.pool-cover-en[data-pool="' + pool + '"]');
+      if (zhBtn) { zhBtn.setAttribute('aria-pressed', on.zh ? 'true' : 'false'); zhBtn.classList.toggle('on', on.zh); }
+      if (enBtn) { enBtn.setAttribute('aria-pressed', on.en ? 'true' : 'false'); enBtn.classList.toggle('on', on.en); }
+      var poolEl = studyViewEl.querySelector('section.study-pool[data-pool="' + pool + '"]');
+      if (poolEl) { poolEl.classList.toggle('cover-zh', on.zh); poolEl.classList.toggle('cover-en', on.en); }
+    });
     if (!SERVER_MODE && !GITHUB_MODE) {
       studyOverviewEl.innerHTML = '<div class="ov-row">学习页需要通过本机网页服务读取</div>';
       studyNewListEl.innerHTML = '<div class="study-empty">请从本机服务 http://127.0.0.1:8765/ 打开</div>';
@@ -3044,8 +3083,7 @@ function createSyncController(options = {}) {
   var studyPoolLeftEl = document.getElementById('study-pool-left');
   var studySavedEl = document.getElementById('study-saved');
   var studyUndoBtn = document.getElementById('study-undo-btn');
-  var studyCoverZhBtn = document.getElementById('study-cover-zh');
-  var studyCoverEnBtn = document.getElementById('study-cover-en');
+  var studyCoverBtns = document.querySelectorAll('.pool-cover-zh, .pool-cover-en');
   var studyTargetInput = document.getElementById('study-target-input');
   var studyNewLimitInput = document.getElementById('study-new-limit-input');
   var studyQuotaKnowInput = document.getElementById('study-quota-know');
@@ -3796,15 +3834,15 @@ function createSyncController(options = {}) {
   studyAddBtn.addEventListener('click', handleStudyAddNew);
   studySettingsSaveBtn.addEventListener('click', handleStudySettings);
   if (studyUndoBtn) studyUndoBtn.addEventListener('click', handleStudyUndo);
-  studyCoverZhBtn.addEventListener('click', function () {
-    studyCoverZh = !studyCoverZh;
-    persistStudyUi();
-    renderStudy();
-  });
-  studyCoverEnBtn.addEventListener('click', function () {
-    studyCoverEn = !studyCoverEn;
-    persistStudyUi();
-    renderStudy();
+  Array.prototype.forEach.call(studyCoverBtns, function (btn) {
+    btn.addEventListener('click', function () {
+      var pool = btn.getAttribute('data-pool');
+      var key = btn.classList.contains('pool-cover-zh') ? 'zh' : 'en';
+      if (!studyCover[pool]) studyCover[pool] = { zh: false, en: false };
+      studyCover[pool][key] = !studyCover[pool][key];
+      persistStudyUi();
+      renderStudy();
+    });
   });
 
   document.addEventListener('keydown', function (event) {
